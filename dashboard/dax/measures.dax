@@ -1,0 +1,123 @@
+// ============================================================================
+// MaintainIQ — DAX Measures
+// Paste into a Power BI measure table (create a blank table "_Measures" and
+// add these as new measures, or add directly to fact_failures / fact_maintenance).
+// Assumes table names match dashboard/exports/*.csv imported as-is.
+// ============================================================================
+
+// ---- Downtime & Reliability -------------------------------------------
+
+Total Downtime Hours =
+SUM ( fact_failures[downtime_hours] )
+
+Failure Count =
+COUNTROWS ( fact_failures )
+
+MTBF (days) =
+VAR MachineCount = DISTINCTCOUNT ( fact_failures[machine_id] )
+VAR DateSpanDays =
+    DATEDIFF ( MIN ( fact_failures[timestamp] ), MAX ( fact_failures[timestamp] ), DAY )
+RETURN
+    DIVIDE ( DateSpanDays * MachineCount, [Failure Count] )
+
+MTTR (hours) =
+AVERAGE ( fact_failures[downtime_hours] )
+
+Failure Rate (per machine) =
+VAR MachineCount = DISTINCTCOUNT ( dim_machine[machine_id] )
+RETURN
+    DIVIDE ( [Failure Count], MachineCount )
+
+Availability % =
+VAR ScheduledHours =
+    DISTINCTCOUNT ( dim_machine[machine_id] ) * DISTINCTCOUNT ( dim_date[date] ) * 24
+RETURN
+    DIVIDE ( ScheduledHours - [Total Downtime Hours], ScheduledHours )
+
+// OEE approximated as Availability x a flat performance/quality factor derived
+// from fact_production (Performance = actual/theoretical units; Quality = 1-defect_rate).
+// Import fact_production for full OEE; otherwise Availability alone is shown.
+OEE % (approx) =
+VAR Performance = 1 - AVERAGE ( fact_production[defect_rate] )  -- quality proxy folded in
+RETURN
+    [Availability %] * Performance
+
+// ---- Cost ----------------------------------------------------------------
+
+Total Maintenance Cost =
+SUMX ( fact_maintenance, fact_maintenance[parts_cost] + fact_maintenance[labor_cost] )
+
+Preventive Maintenance Cost =
+CALCULATE ( [Total Maintenance Cost], fact_maintenance[maintenance_type_id] = "PREVENTIVE" )
+
+Emergency Maintenance Cost =
+CALCULATE ( [Total Maintenance Cost], fact_maintenance[maintenance_type_id] = "EMERGENCY" )
+
+Emergency to Preventive Cost Ratio =
+DIVIDE ( [Emergency Maintenance Cost], [Preventive Maintenance Cost] )
+
+Preventive Maintenance % =
+VAR PreventiveCount =
+    CALCULATE ( COUNTROWS ( fact_maintenance ), fact_maintenance[maintenance_type_id] = "PREVENTIVE" )
+RETURN
+    DIVIDE ( PreventiveCount, COUNTROWS ( fact_maintenance ) )
+
+Corrective Maintenance % =
+VAR CorrectiveCount =
+    CALCULATE (
+        COUNTROWS ( fact_maintenance ),
+        fact_maintenance[maintenance_type_id] IN { "CORRECTIVE", "EMERGENCY" }
+    )
+RETURN
+    DIVIDE ( CorrectiveCount, COUNTROWS ( fact_maintenance ) )
+
+// ---- Risk & Business Impact (from business_impact.csv / maintenance_recommendations.csv) ----
+
+Machines At Risk =
+CALCULATE (
+    DISTINCTCOUNT ( maintenance_recommendations[machine_id] ),
+    maintenance_recommendations[priority] IN { "HIGH", "CRITICAL" }
+)
+
+Avg Health Score =
+AVERAGE ( maintenance_recommendations[health_score] )
+
+Total Expected Financial Exposure =
+SUM ( business_impact[expected_failure_impact_inr] )
+
+Total Potential Avoided Loss =
+SUM ( business_impact[potential_avoided_loss_inr] )
+
+Avg Failure Probability =
+AVERAGE ( maintenance_recommendations[failure_probability] )
+
+// ---- Time Intelligence ----------------------------------------------------
+// Requires a marked date table (dim_date, marked as Date Table in Model view).
+
+Failures MoM % =
+VAR CurrentMonth = [Failure Count]
+VAR PriorMonth =
+    CALCULATE ( [Failure Count], DATEADD ( dim_date[date], -1, MONTH ) )
+RETURN
+    DIVIDE ( CurrentMonth - PriorMonth, PriorMonth )
+
+Failures YoY % =
+VAR CurrentPeriod = [Failure Count]
+VAR PriorYear =
+    CALCULATE ( [Failure Count], SAMEPERIODLASTYEAR ( dim_date[date] ) )
+RETURN
+    DIVIDE ( CurrentPeriod - PriorYear, PriorYear )
+
+Downtime MoM % =
+VAR CurrentMonth = [Total Downtime Hours]
+VAR PriorMonth =
+    CALCULATE ( [Total Downtime Hours], DATEADD ( dim_date[date], -1, MONTH ) )
+RETURN
+    DIVIDE ( CurrentMonth - PriorMonth, PriorMonth )
+
+Maintenance Cost YoY % =
+VAR CurrentPeriod = [Total Maintenance Cost]
+VAR PriorYear =
+    CALCULATE ( [Total Maintenance Cost], SAMEPERIODLASTYEAR ( dim_date[date] ) )
+RETURN
+    DIVIDE ( CurrentPeriod - PriorYear, PriorYear )

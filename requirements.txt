@@ -1,0 +1,24 @@
+# MaintainIQ — tested dependency set (Python 3.12 in build/CI; 3.13 on Windows target is compatible)
+numpy>=2.0,<3.0
+pandas>=2.2,<3.1
+scipy>=1.13,<2.0
+scikit-learn>=1.5,<2.0
+xgboost>=2.0,<4.0
+shap>=0.45,<1.0
+sqlalchemy>=2.0,<3.0
+pyarrow>=16.0,<26.0
+fastapi>=0.110,<1.0
+uvicorn[standard]>=0.30,<1.0
+streamlit>=1.35,<2.0
+plotly>=5.20,<8.0
+matplotlib>=3.8,<4.0
+python-dotenv>=1.0,<2.0
+pydantic>=2.6,<3.0
+pytest>=8.0,<10.0
+requests>=2.31,<3.0
+# psycopg2-binary is OPTIONAL — only needed if you point DB_ENGINE=postgres at a real
+# PostgreSQL server (see docs/deployment.md). Default DB_ENGINE=sqlite needs nothing extra.
+# If installing on Windows/Python 3.13 fails to find a wheel, either skip it (stay on SQLite)
+# or install PostgreSQL binaries first: pip install psycopg2-binary
+psycopg2-binary>=2.9,<3.0
+

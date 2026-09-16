@@ -1,0 +1,46 @@
+# MaintainIQ — Docker Compose (app + PostgreSQL)
+# NOTE: written to standard patterns but NOT verified against a live Docker
+# daemon in the environment this project was built in — see docs/deployment.md.
+# The SQLite-default path (no compose needed) IS fully tested; this file is
+# for anyone who wants the containerized Postgres path.
+
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: maintainiq
+      POSTGRES_USER: maintainiq_user
+      POSTGRES_PASSWORD: changeme
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./database/schema/postgres_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U maintainiq_user -d maintainiq"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_ENGINE: postgres
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: maintainiq
+      POSTGRES_USER: maintainiq_user
+      POSTGRES_PASSWORD: changeme
+    ports:
+      - "8501:8501"
+      - "8000:8000"
+    volumes:
+      - ./data:/app/data
+    command: streamlit run app/Home.py --server.address=0.0.0.0 --server.port=8501
+
+volumes:
+  pgdata:
