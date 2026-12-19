@@ -16,9 +16,9 @@ python-dotenv>=1.0,<2.0
 pydantic>=2.6,<3.0
 pytest>=8.0,<10.0
 requests>=2.31,<3.0
+httpx2>=0.1,<1.0
 # psycopg2-binary is OPTIONAL — only needed if you point DB_ENGINE=postgres at a real
 # PostgreSQL server (see docs/deployment.md). Default DB_ENGINE=sqlite needs nothing extra.
 # If installing on Windows/Python 3.13 fails to find a wheel, either skip it (stay on SQLite)
 # or install PostgreSQL binaries first: pip install psycopg2-binary
 psycopg2-binary>=2.9,<3.0
-
