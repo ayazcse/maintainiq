@@ -76,3 +76,21 @@ class TestAPI:
     def test_ask_endpoint_rejects_missing_question(self):
         r = self.client.post("/ask", json={})
         assert r.status_code == 422
+
+
+    def test_health_reports_dependencies(self):
+        r = self.client.get("/health")
+        assert r.status_code == 200
+        body = r.json()
+        assert "database_connected" in body
+        assert "reports_present" in body
+        assert "synthetic_data_present" in body
+
+    def test_api_rejects_invalid_limits(self):
+        assert self.client.get("/machines?limit=0").status_code == 422
+        assert self.client.get("/machines?limit=301").status_code == 422
+        assert self.client.get("/anomalies?limit=0").status_code == 422
+
+    def test_ask_rejects_blank_and_oversized_questions(self):
+        assert self.client.post("/ask", json={"question": "   "}).status_code == 422
+        assert self.client.post("/ask", json={"question": "x" * 2001}).status_code == 422
