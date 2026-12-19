@@ -10,6 +10,7 @@ import streamlit as st
 sys.path.append(str(Path(__file__).resolve().parent))
 sys.path.append(str(Path(__file__).resolve().parents[1]))
 from data_access import load_csv, load_parquet, pipeline_ready
+from config.settings import PATHS
 st.set_page_config(page_title="MaintainIQ — Operations Overview", page_icon="🏭", layout="wide")
 from app.ui import render_chrome, render_footer
 render_chrome("Operations overview")
@@ -18,7 +19,16 @@ st.markdown('<div class="miq-kicker">Industrial operations command center</div><
 st.caption("Portfolio demonstration · Nova Manufacturing Group and all operational records are simulated.")
 def ensure_pipeline_data() -> bool:
     """Generate ignored analytics artifacts on first cloud launch when absent."""
-    if pipeline_ready():
+    required_outputs = [
+        PATHS.reports / "maintenance_recommendations.csv",
+        PATHS.reports / "business_impact.csv",
+        PATHS.reports / "optimized_schedule.csv",
+        PATHS.data_synthetic / "fact_failures.parquet",
+        PATHS.data_synthetic / "fact_maintenance.parquet",
+        PATHS.data_synthetic / "dim_machine.parquet",
+        PATHS.data_synthetic / "dim_plant.parquet",
+    ]
+    if pipeline_ready() and all(path.is_file() for path in required_outputs):
         return True
     if os.getenv("AUTO_RUN_PIPELINE", "true").strip().lower() not in {"1", "true", "yes"}:
         st.error("Pipeline outputs are missing. Enable AUTO_RUN_PIPELINE or run scripts/run_pipeline.py.")
@@ -56,7 +66,7 @@ def ensure_pipeline_data() -> bool:
         details = (result.stderr or result.stdout or "No pipeline output captured.")[-6000:]
         st.code(details)
         return False
-    return pipeline_ready()
+    return pipeline_ready() and all(path.is_file() for path in required_outputs)
 
 
 if not ensure_pipeline_data():
