@@ -13,17 +13,3 @@ services:
     autoDeployTrigger: commit
     previews:
       generation: off
-
-  - type: web
-    name: maintainiq-dashboard
-    runtime: docker
-    repo: https://github.com/ayazcse/maintainiq
-    branch: improve/industry-readiness
-    region: singapore
-    plan: free
-    dockerfilePath: ./Dockerfile
-    dockerContext: .
-    dockerCommand: python scripts/run_pipeline.py && streamlit run app/Home.py --server.port 10000 --server.address 0.0.0.0
-    autoDeployTrigger: commit
-    previews:
-      generation: off
