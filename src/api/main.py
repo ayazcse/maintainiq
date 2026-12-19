@@ -15,7 +15,8 @@ from sqlalchemy import create_engine, text
 sys.path.append(str(Path(__file__).resolve().parents[2]))
 from config.settings import DB, PATHS  # noqa: E402
 from src.llm.analyst import ask as llm_ask  # noqa: E402
-from src.utils.logging_setup import get_logger  # noqa: E402\nfrom src.api.dashboard import router as dashboard_router  # noqa: E402
+from src.utils.logging_setup import get_logger  # noqa: E402
+from src.api.dashboard import router as dashboard_router  # noqa: E402
 
 log = get_logger("api.main")
 app = FastAPI(
@@ -23,6 +24,7 @@ app = FastAPI(
     description="Predictive maintenance and industrial operations analytics API. Dataset is synthetic.",
     version="1.1.0",
 )
+app.include_router(dashboard_router)
 
 CORS_ORIGINS = [
     origin.strip()
