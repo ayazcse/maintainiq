@@ -1,4 +1,6 @@
 """MaintainIQ — Executive operations overview."""
+import os
+import subprocess
 import sys
 from pathlib import Path
 import pandas as pd
@@ -14,8 +16,50 @@ render_chrome("Operations overview")
 
 st.markdown('<div class="miq-kicker">Industrial operations command center</div><div class="miq-hero">Keep critical assets healthy.<br><span style="color:#b494ff">Plan maintenance before failure.</span></div><div class="miq-copy">A fleet-wide view of machine health, failure exposure, downtime and maintenance priorities across Nova Manufacturing Group.</div>',unsafe_allow_html=True)
 st.caption("Portfolio demonstration · Nova Manufacturing Group and all operational records are simulated.")
-if not pipeline_ready():
-    st.error("Pipeline outputs are not available. Run scripts/run_pipeline.py before launching the dashboard.")
+def ensure_pipeline_data() -> bool:
+    """Generate ignored analytics artifacts on first cloud launch when absent."""
+    if pipeline_ready():
+        return True
+    if os.getenv("AUTO_RUN_PIPELINE", "true").strip().lower() not in {"1", "true", "yes"}:
+        st.error("Pipeline outputs are missing. Enable AUTO_RUN_PIPELINE or run scripts/run_pipeline.py.")
+        return False
+
+    root = Path(__file__).resolve().parents[1]
+    env = os.environ.copy()
+    env.update({
+        "OMP_NUM_THREADS": "1",
+        "OPENBLAS_NUM_THREADS": "1",
+        "MKL_NUM_THREADS": "1",
+        "NUMEXPR_NUM_THREADS": "1",
+        "LOKY_MAX_CPU_COUNT": "1",
+    })
+    try:
+        with st.spinner("Preparing the simulated factory dataset for the first launch. This can take several minutes..."):
+            result = subprocess.run(
+                [sys.executable, "scripts/run_pipeline.py"],
+                cwd=root,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=1800,
+                check=False,
+            )
+    except subprocess.TimeoutExpired:
+        st.error("The first-run data pipeline exceeded its 30-minute limit. Check hosting resources and pipeline logs.")
+        return False
+    except OSError as exc:
+        st.error(f"Could not start the first-run data pipeline: {exc}")
+        return False
+
+    if result.returncode != 0:
+        st.error("The first-run data pipeline failed. Partial or stale results will not be displayed.")
+        details = (result.stderr or result.stdout or "No pipeline output captured.")[-6000:]
+        st.code(details)
+        return False
+    return pipeline_ready()
+
+
+if not ensure_pipeline_data():
     st.stop()
 
 impact=load_csv("business_impact.csv"); recs=load_csv("maintenance_recommendations.csv")
