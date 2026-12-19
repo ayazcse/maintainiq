@@ -3,12 +3,11 @@ import plotly.io as pio
 import streamlit as st
 
 PAGES = [
-    ("Overview", "app/Home.py", ":material/dashboard:"),
-    ("Machine monitoring", "app/pages/1_Machine_Monitoring.py", ":material/memory:"),
-    ("Predictive maintenance", "app/pages/2_Predictive_Maintenance.py", ":material/query_stats:"),
-    ("Failure analysis", "app/pages/3_Failure_Analysis.py", ":material/troubleshoot:"),
-    ("Maintenance planning", "app/pages/4_Maintenance_Planning.py", ":material/calendar_month:"),
-    ("AI analyst", "app/pages/5_AI_Analyst.py", ":material/psychology:"),
+        ("Machine monitoring", "pages/1_Machine_Monitoring.py", ":material/memory:"),
+    ("Predictive maintenance", "pages/2_Predictive_Maintenance.py", ":material/query_stats:"),
+    ("Failure analysis", "pages/3_Failure_Analysis.py", ":material/troubleshoot:"),
+    ("Maintenance planning", "pages/4_Maintenance_Planning.py", ":material/calendar_month:"),
+    ("AI analyst", "pages/5_AI_Analyst.py", ":material/psychology:"),
 ]
 pio.templates["maintainiq_dark"] = pio.templates["plotly_dark"]
 pio.templates["maintainiq_dark"].layout.update(
