@@ -18,15 +18,16 @@ where applicable).
 **Excluded (leakage):** `days_to_next_failure`, `machine_id`, raw `date`/`installation_date`.
 See `docs/ml_methodology.md` for why.
 
-**Data split:** Time-aware — train on the first 80% of days (175,500 rows, through
-2025-07-30), test on the trailing 20% (43,800 rows). No random shuffling of temporally
-correlated rows.
+**Data split:** Chronological holdout with a 7-day purge gap: training ends seven days before
+the 80th-percentile date and testing begins after the cutoff. The purge prevents the forward
+7-day training labels from overlapping the test window. Exact row counts and date boundaries are
+written to the generated model card on each run.
 
 **Class imbalance:** Train positive rate 3.48%, test positive rate 3.63%. Handled via
 `class_weight="balanced"` (LogReg, RF) / `scale_pos_weight` (XGBoost); reported probabilities
 are recalibrated (see below) before any business use.
 
-**Metrics (test set):**
+**Historical metrics (original pre-purge reference run; not the current validated score):**
 
 | Model | PR-AUC | ROC-AUC | Precision @0.5 | Recall @0.5 | F1 |
 |---|---|---|---|---|---|
@@ -47,6 +48,10 @@ dominate, directly validating the wear-driven simulation design (`docs/data_gene
 (0.068), `machine_age_days` (0.062), `days_since_last_preventive` (0.060),
 `vibration_mm_s_mean_roll21d` (0.047), `vibration_mm_s_mean_roll7d` (0.046),
 `vibration_mm_s_mean_drift_3v21` (0.031) — six of the top eight features are vibration-derived.
+
+**Preprocessing:** Numeric medians are fitted on training rows only, persisted in
+`failure_model.pkl`, and reused for holdout/inference. No test-set imputation statistics are
+used.
 
 **Probability calibration:** Raw `predict_proba()` output is NOT calibrated (class-weighting
 shifts it) — see `docs/ml_methodology.md`. Business-facing probabilities (health score, GenAI
@@ -113,3 +118,5 @@ confidence interval from a model that doesn't produce one natively.
 | Future failure information | Label is explicitly forward-looking; `days_to_next_failure` excluded from features |
 | Random train/test split on temporal data | Time-aware split by calendar date throughout |
 | Row-level near-duplicates across split | Same time-aware split addresses this (see `docs/ml_methodology.md`) |
+| Forward 7-day label window overlaps test | Purge the final 7 training days before the test cutoff |
+| Test-set statistics leak through imputation | Fit medians on training data only and persist them for inference |
