@@ -27,7 +27,9 @@ def render_chrome(active: str) -> None:
     .stApp,[data-testid="stAppViewContainer"]{background:radial-gradient(ellipse at 7% 0%,rgba(111,70,190,.16),transparent 35%),radial-gradient(ellipse at 94% 10%,rgba(91,64,160,.10),transparent 32%),#09090d;color:#f4f0fb}
     [data-testid="stHeader"]{background:rgba(9,9,13,.86)}
     [data-testid="stSidebar"]{background:#101015;border-right:1px solid #27232f}
-    [data-testid="stSidebarNav"]{display:none}
+    
+        [data-testid="stSidebarNav"] { display: none; }
+[data-testid="stSidebarNav"]{display:none}
     .block-container{max-width:1580px;padding:1.15rem clamp(1rem,2.4vw,2.2rem) 2.8rem}
     h1,h2,h3{color:#f7f3ff;letter-spacing:-.035em} p,label,.stCaption{color:#aaa2b7}
     [data-testid="stMetric"]{background:linear-gradient(145deg,#191720,#111116);border:1px solid #302a3b;border-radius:16px;padding:16px 18px;min-height:105px;box-shadow:0 8px 24px #0002}
