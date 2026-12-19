@@ -94,3 +94,20 @@ class TestAPI:
     def test_ask_rejects_blank_and_oversized_questions(self):
         assert self.client.post("/ask", json={"question": "   "}).status_code == 422
         assert self.client.post("/ask", json={"question": "x" * 2001}).status_code == 422
+
+def test_executive_dashboard_is_available_at_root():
+    response = TestClient(app).get("/")
+    assert response.status_code == 200
+    assert "MaintainIQ" in response.text
+    assert "AI maintenance analyst" in response.text
+    assert "Failure activity by month" in response.text
+    assert 'href="#analyst"' in response.text
+
+
+def test_dashboard_exposes_machine_lookup_and_ai_controls():
+    response = TestClient(app).get("/")
+    assert response.status_code == 200
+    assert "lookupMachine()" in response.text
+    assert "askAnalyst()" in response.text
+    assert "/ask" in response.text
+
