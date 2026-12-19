@@ -11,5 +11,41 @@ services:
     dockerCommand: sh scripts/start_api.sh
     healthCheckPath: /health
     autoDeployTrigger: commit
+    envVars:
+      - key: N_MACHINES
+        value: "60"
+      - key: SENSOR_INTERVAL_HOURS
+        value: "24"
+      - key: OMP_NUM_THREADS
+        value: "1"
+      - key: OPENBLAS_NUM_THREADS
+        value: "1"
+      - key: MKL_NUM_THREADS
+        value: "1"
+    previews:
+      generation: off
+
+  - type: web
+    name: maintainiq-dashboard
+    runtime: docker
+    repo: https://github.com/ayazcse/maintainiq
+    branch: improve/industry-readiness
+    region: singapore
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    dockerCommand: sh scripts/start_dashboard.sh
+    autoDeployTrigger: commit
+    envVars:
+      - key: N_MACHINES
+        value: "60"
+      - key: SENSOR_INTERVAL_HOURS
+        value: "24"
+      - key: OMP_NUM_THREADS
+        value: "1"
+      - key: OPENBLAS_NUM_THREADS
+        value: "1"
+      - key: MKL_NUM_THREADS
+        value: "1"
     previews:
       generation: off
