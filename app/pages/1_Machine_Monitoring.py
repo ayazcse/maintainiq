@@ -12,6 +12,10 @@ sys.path.append(str(Path(__file__).resolve().parents[2]))
 from data_access import load_csv, load_parquet, pipeline_ready  # noqa: E402
 
 st.set_page_config(page_title="MaintainIQ — Machine Monitoring", page_icon="🔧", layout="wide")
+
+from app.ui import render_chrome, render_footer
+render_chrome("Machine monitoring")
+
 st.title("🔧 Machine Monitoring")
 
 if not pipeline_ready():
@@ -81,3 +85,5 @@ if machine_id:
         m_maint = maint[maint.machine_id == machine_id].sort_values("timestamp", ascending=False)
         st.dataframe(m_maint[["timestamp", "maintenance_type_id", "reason", "outcome",
                                "parts_cost", "labor_cost"]], width='stretch', hide_index=True)
+
+render_footer()

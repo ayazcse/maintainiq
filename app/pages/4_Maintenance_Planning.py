@@ -12,6 +12,10 @@ sys.path.append(str(Path(__file__).resolve().parents[2]))
 from data_access import load_csv, load_parquet, pipeline_ready  # noqa: E402
 
 st.set_page_config(page_title="MaintainIQ — Maintenance Planning", page_icon="🗓️", layout="wide")
+
+from app.ui import render_chrome, render_footer
+render_chrome("Maintenance planning")
+
 st.title("🗓️ Maintenance Planning")
 
 if not pipeline_ready():
@@ -64,3 +68,5 @@ st.dataframe(
          "action", "expected_failure_impact_inr", "scheduled_today"]
     ], width='stretch', hide_index=True, height=420,
 )
+
+render_footer()

@@ -14,6 +14,10 @@ from data_access import load_csv, load_parquet, pipeline_ready  # noqa: E402
 from config.settings import PATHS  # noqa: E402
 
 st.set_page_config(page_title="MaintainIQ — Predictive Maintenance", page_icon="🔮", layout="wide")
+
+from app.ui import render_chrome, render_footer
+render_chrome("Predictive maintenance")
+
 st.title("🔮 Predictive Maintenance")
 
 if not pipeline_ready():
@@ -82,3 +86,5 @@ if shap_path.exists():
     st.plotly_chart(fig, width='stretch')
 else:
     st.info("Run `python -m src.explainability.explain` to generate global SHAP importance.")
+
+render_footer()

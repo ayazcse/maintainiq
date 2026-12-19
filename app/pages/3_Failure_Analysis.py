@@ -12,6 +12,10 @@ sys.path.append(str(Path(__file__).resolve().parents[2]))
 from data_access import load_parquet, pipeline_ready  # noqa: E402
 
 st.set_page_config(page_title="MaintainIQ — Failure Analysis", page_icon="⚠️", layout="wide")
+
+from app.ui import render_chrome, render_footer
+render_chrome("Failure analysis")
+
 st.title("⚠️ Failure Analysis")
 
 if not pipeline_ready():
@@ -63,3 +67,5 @@ fig = px.bar(trend, x="month", y="count", color="severity",
              color_discrete_map={"MINOR": "#2ca02c", "MODERATE": "#ffbf00", "MAJOR": "#ff7f0e", "CRITICAL": "#d62728"})
 fig.update_layout(height=380, margin=dict(l=10, r=10, t=10, b=10))
 st.plotly_chart(fig, width='stretch')
+
+render_footer()
