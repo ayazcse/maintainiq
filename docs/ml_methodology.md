@@ -84,7 +84,8 @@ alongside the achieved precision at that point (see `failure_model_card.json`,
 
 Numeric missing values are now imputed using medians fitted on the training partition only.
 Those medians are stored with each model artifact and reused unchanged for holdout evaluation
-and inference. Test-set statistics are never used to fit preprocessing. The final seven training
+and inference, including health scoring, probability calibration and SHAP explanations.
+Test-set statistics are never used to fit preprocessing. The final seven training
 days before the classifier cutoff are purged because its label looks seven days forward; the RUL
 model uses a 60-day purge matching its maximum target horizon. This prevents training target
 windows from overlapping the holdout period. Unit tests cover the classifier safeguards and the
