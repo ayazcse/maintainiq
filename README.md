@@ -31,7 +31,7 @@ Model Card and [`docs/ml_methodology.md`](docs/ml_methodology.md) for two exampl
 | Feature engineering | Leakage-safe daily feature table (rolling drift signals) | `src/feature_engineering/` |
 | EDA / statistics | Real hypothesis tests, confidence intervals, SPC control limits | `src/statistics/` |
 | Anomaly detection | Rolling z-score/IQR + Isolation Forest | `src/anomaly_detection/` |
-| Failure prediction | Logistic Regression / Random Forest / XGBoost, time-aware split | `src/models/` |
+| Failure prediction | Logistic Regression / Random Forest / XGBoost, purged time split + train-only imputation | `src/models/` |
 | RUL estimation | Remaining Useful Life regression (with an honest negative finding) | `src/forecasting/` |
 | Explainability | SHAP — global + per-machine | `src/explainability/` |
 | Risk engine | 0-100 health score + root cause narratives | `src/risk_engine/` |
@@ -79,9 +79,12 @@ run them one at a time.
   zero-setup local default (`DB_ENGINE=sqlite` in `.env`).
 - **Every SQL query in `sql/analytics/business_queries.sql` was executed against live PostgreSQL**
   and returns real results — see `docs/sql_analytics.md` for sample output.
-- **ML metrics are unmassaged.** The failure classifier gets ROC-AUC ~0.66 — a real, moderate
-  lift over chance, not a suspiciously perfect number. The RUL regressor is reported as
-  *not* beating a naive baseline, with an explanation of why. See `docs/model_card.md`.
+- **ML validation is leakage-aware.** The failure classifier uses a chronological holdout with
+  a 7-day purge gap (matching the forward label horizon); numeric imputation medians are fitted
+  on training rows only and persisted for inference. Historical pre-purge metrics are labelled
+  as historical, not passed off as the corrected model's current score. The RUL regressor is
+  reported as *not* beating a naive baseline. See `docs/ml_methodology.md` and
+  `docs/model_card.md`.
 - **No live `.pbix` file is included** — Power BI Desktop can't be authored programmatically in
   this environment. Instead: clean CSV exports, the DAX measures, Power Query steps, and an
   exact page-by-page import guide are provided (`docs/powerbi.md`), so recreating the dashboard
