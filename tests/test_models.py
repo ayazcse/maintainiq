@@ -2,6 +2,9 @@ import json
 
 import joblib
 import numpy as np
+import pandas as pd
+
+from src.models.failure_prediction import build_feature_matrix, time_aware_split
 
 from config.settings import PATHS
 from src.models.failure_prediction import LEAKAGE_COLS
@@ -79,3 +82,23 @@ class TestExplainability:
         result = explain_rows(df)
         contributions = [d["shap_contribution"] for d in result.iloc[0]["top_drivers"]]
         assert any(abs(c) > 1e-6 for c in contributions), "All SHAP contributions are ~zero — background set bug?"
+
+
+class TestLeakageSafePreprocessing:
+    def test_imputation_is_fitted_on_training_data_and_reused(self):
+        train = pd.DataFrame({"machine_type_id": ["A", "B", "A"], "sensor": [1.0, np.nan, 3.0], "failure_within_7d": [0, 1, 0]})
+        test = pd.DataFrame({"machine_type_id": ["A", "B"], "sensor": [np.nan, 1000.0], "failure_within_7d": [0, 1]})
+        X_train, categories, medians = build_feature_matrix(train, return_imputation=True)
+        X_test, _ = build_feature_matrix(test, encoder_categories=categories, imputation_values=medians)
+        assert medians["sensor"] == 2.0
+        assert X_test["sensor"].iloc[0] == 2.0
+        assert X_test["sensor"].iloc[1] == 1000.0
+
+    def test_temporal_split_purges_forward_label_horizon(self):
+        dates = pd.date_range("2025-01-01", periods=100, freq="D")
+        frame = pd.DataFrame({"date": dates, "failure_within_7d": 0})
+        train, test, cutoff, train_end = time_aware_split(frame, label_horizon_days=7)
+        assert train["date"].max() <= cutoff - pd.Timedelta(days=7)
+        assert test["date"].min() > cutoff
+        assert (cutoff - train_end).days == 7
+        assert train["date"].max() < test["date"].min()
