@@ -12,6 +12,10 @@ from src.llm.analyst import ask  # noqa: E402
 from config.settings import LLM  # noqa: E402
 
 st.set_page_config(page_title="MaintainIQ — AI Analyst", page_icon="🤖", layout="wide")
+
+from app.ui import render_chrome, render_footer
+render_chrome("AI maintenance analyst")
+
 st.title("🤖 AI Maintenance Analyst — Decision Center")
 
 if not pipeline_ready():
@@ -72,3 +76,5 @@ for _, row in critical.iterrows():
         if st.button(f"Get root-cause evidence for {row['machine_id']}", key=f"rc_{row['machine_id']}"):
             result = ask(f"Why is machine {row['machine_id']} high risk?")
             st.markdown(result["answer"])
+
+render_footer()
