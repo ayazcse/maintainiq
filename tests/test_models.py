@@ -102,3 +102,12 @@ class TestLeakageSafePreprocessing:
         assert test["date"].min() > cutoff
         assert (cutoff - train_end).days == 7
         assert train["date"].max() < test["date"].min()
+
+
+@requires_model
+class TestRULModelArtifact:
+    def test_rul_artifact_persists_training_preprocessing_and_purge(self):
+        bundle = joblib.load(PATHS.models / "rul_model.pkl")
+        assert bundle["imputation_values"]
+        assert bundle["purge_gap_days"] == bundle["rul_cap_days"] == 60
+        assert bundle["train_end_date_after_purge"] < bundle["split_cutoff_date"]
