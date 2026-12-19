@@ -49,7 +49,9 @@ def _get_background_matrix(bundle) -> pd.DataFrame:
     sample = full.sample(min(500, len(full)), random_state=0)
     feature_cols = bundle["feature_columns"]
     cats = bundle["categorical_categories"]
-    X_bg, _ = build_feature_matrix(sample, encoder_categories=cats)
+    X_bg, _ = build_feature_matrix(
+        sample, encoder_categories=cats, imputation_values=bundle["imputation_values"]
+    )
     X_bg = X_bg.reindex(columns=feature_cols, fill_value=0)
     _BACKGROUND_CACHE[key] = X_bg
     return X_bg
@@ -77,7 +79,9 @@ def explain_rows(df: pd.DataFrame, top_k: int = 5) -> pd.DataFrame:
     feature_cols = bundle["feature_columns"]
     cats = bundle["categorical_categories"]
 
-    X, _ = build_feature_matrix(df, encoder_categories=cats)
+    X, _ = build_feature_matrix(
+        df, encoder_categories=cats, imputation_values=bundle["imputation_values"]
+    )
     X = X.reindex(columns=feature_cols, fill_value=0)
 
     explainer, scaler = make_explainer(bundle)
@@ -112,7 +116,9 @@ def global_feature_importance(sample_size: int = 5000) -> pd.DataFrame:
     bundle = load_model_bundle()
     feature_cols = bundle["feature_columns"]
     cats = bundle["categorical_categories"]
-    X, _ = build_feature_matrix(sample, encoder_categories=cats)
+    X, _ = build_feature_matrix(
+        sample, encoder_categories=cats, imputation_values=bundle["imputation_values"]
+    )
     X = X.reindex(columns=feature_cols, fill_value=0)
 
     explainer, scaler = make_explainer(bundle)

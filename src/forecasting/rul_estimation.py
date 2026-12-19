@@ -53,12 +53,20 @@ def main() -> None:
     log.info("Uncensored RUL training rows (failure within %sd horizon): %s of %s total",
               RUL_CAP_DAYS, len(uncensored), len(df))
 
-    train, test, cutoff = time_aware_split(uncensored)
+    train, test, cutoff, train_end = time_aware_split(
+        uncensored, label_horizon_days=RUL_CAP_DAYS
+    )
     y_train = train[RUL_LABEL].values
     y_test = test[RUL_LABEL].values
 
-    X_train_raw, cats = build_feature_matrix(train.drop(columns=[RUL_LABEL]))
-    X_test_raw, _ = build_feature_matrix(test.drop(columns=[RUL_LABEL]), encoder_categories=cats)
+    X_train_raw, cats, imputation_values = build_feature_matrix(
+        train.drop(columns=[RUL_LABEL]), return_imputation=True
+    )
+    X_test_raw, _ = build_feature_matrix(
+        test.drop(columns=[RUL_LABEL]),
+        encoder_categories=cats,
+        imputation_values=imputation_values,
+    )
     X_train, X_test = align_columns(X_train_raw, X_test_raw)
 
     model = XGBRegressor(n_estimators=250, max_depth=5, learning_rate=0.06,
@@ -80,7 +88,11 @@ def main() -> None:
 
     PATHS.models.mkdir(parents=True, exist_ok=True)
     joblib.dump({"model": model, "feature_columns": list(X_train.columns),
-                 "categorical_categories": cats, "mae": mae, "rul_cap_days": RUL_CAP_DAYS},
+                 "categorical_categories": cats, "imputation_values": imputation_values,
+                 "mae": mae, "rul_cap_days": RUL_CAP_DAYS,
+                 "split_cutoff_date": str(cutoff.date()),
+                 "train_end_date_after_purge": str(train_end.date()),
+                 "purge_gap_days": RUL_CAP_DAYS},
                 PATHS.models / "rul_model.pkl")
 
     model_card = {
@@ -88,6 +100,10 @@ def main() -> None:
         "ground_truth_caveat": "days_to_next_failure is derived from simulated failure timestamps, "
                                 "not real-world observed RUL. Treat outputs as illustrative, not validated.",
         "train_rows": len(X_train), "test_rows": len(X_test),
+        "split_cutoff_date": str(cutoff.date()),
+        "train_end_date_after_purge": str(train_end.date()),
+        "purge_gap_days": RUL_CAP_DAYS,
+        "imputation_strategy": "Training-set medians persisted and reused for test/inference",
         "mae_days": round(float(mae), 2), "rmse_days": round(float(rmse), 2),
         "naive_baseline_mae_days": round(float(baseline_mae), 2),
         "uncertainty_band_days": round(float(mae), 1),

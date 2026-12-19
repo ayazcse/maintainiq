@@ -11,7 +11,7 @@ failures) — sample responses are real, truncated for brevity.
 
 ## `GET /health`
 ```json
-{"status": "ok", "service": "MaintainIQ API"}
+{"status": "ok", "database_connected": true, "reports_present": true, "synthetic_data_present": true}
 ```
 
 ## `GET /kpis`
@@ -60,7 +60,11 @@ on `.env`). Returns:
 ```
 Returns **422** if `question` is missing (tested).
 
+## Browser access and request limits
+
+CORS is restricted by default to the local Streamlit origins (`localhost:8501` and `127.0.0.1:8501`). Set `CORS_ORIGINS` to a comma-separated list of trusted frontend origins when deploying. The API does not implement user authentication; keep it on a trusted network or place it behind an authenticated gateway before public exposure. List endpoints enforce bounded limits (1–300 for machine/prediction/priority lists, 1–1,000 for anomalies, and 1–2,000 for failures). `/ask` accepts 1–2,000 non-blank characters.
+
 ## Testing
 
 `tests/test_api.py` exercises all endpoints via FastAPI's `TestClient` (no live server needed) —
-13 tests, all passing, including the 404 and 422 error-path checks above.
+16 tests, including the 404, 422, request-boundary, and dependency-readiness checks. CI is the source of truth for the current pass/fail result.

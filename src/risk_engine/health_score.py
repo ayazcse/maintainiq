@@ -74,14 +74,16 @@ def fit_probability_calibrator() -> IsotonicRegression:
     time-held-out test split (see module docstring for the caveat)."""
     df = pd.read_parquet(PATHS.data_processed / "features_daily.parquet")
     df = df.sort_values("date").reset_index(drop=True)
-    _, test, _ = time_aware_split(df)
+    _, test, _, _ = time_aware_split(df, label_horizon_days=7)
 
     bundle = joblib.load(PATHS.models / "failure_model.pkl")
     feature_cols = bundle["feature_columns"]
     cats = bundle["categorical_categories"]
     model, scaler = bundle["model"], bundle["scaler"]
 
-    X, _ = build_feature_matrix(test, encoder_categories=cats)
+    X, _ = build_feature_matrix(
+        test, encoder_categories=cats, imputation_values=bundle["imputation_values"]
+    )
     X = X.reindex(columns=feature_cols, fill_value=0)
     X_input = scaler.transform(X) if scaler is not None else X
     raw_scores = model.predict_proba(X_input)[:, 1]
@@ -109,7 +111,9 @@ def compute_health_scores(as_of_date: str | None = None) -> pd.DataFrame:
     feature_cols = bundle["feature_columns"]
     cats = bundle["categorical_categories"]
     model, scaler = bundle["model"], bundle["scaler"]
-    X, _ = build_feature_matrix(df, encoder_categories=cats)
+    X, _ = build_feature_matrix(
+        df, encoder_categories=cats, imputation_values=bundle["imputation_values"]
+    )
     X = X.reindex(columns=feature_cols, fill_value=0)
     X_input = scaler.transform(X) if scaler is not None else X
     raw_score = model.predict_proba(X_input)[:, 1]

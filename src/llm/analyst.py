@@ -77,6 +77,41 @@ def _call_openai(question: str, context: dict) -> str:
     return resp.choices[0].message.content
 
 
+def _call_gemini(question: str, context: dict) -> str:
+    """Call Gemini's generateContent REST API without an extra SDK dependency."""
+    import urllib.error
+    import urllib.request
+
+    endpoint = (
+        "https://generativelanguage.googleapis.com/v1beta/models/"
+        f"{LLM.model}:generateContent?key={LLM.api_key}"
+    )
+    payload = {
+        "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
+        "contents": [{
+            "role": "user",
+            "parts": [{"text": f"Question: {question}\\n\\nContext JSON:\\n{json.dumps(context, default=str)}"}],
+        }],
+        "generationConfig": {"maxOutputTokens": 900, "temperature": 0.2},
+    }
+    request = urllib.request.Request(endpoint, data=json.dumps(payload).encode("utf-8"),
+                                     headers={"Content-Type": "application/json"}, method="POST")
+    try:
+        with urllib.request.urlopen(request, timeout=45) as response:
+            result = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")[:500]
+        raise RuntimeError(f"Gemini API returned HTTP {exc.code}: {detail}") from exc
+    candidates = result.get("candidates") or []
+    if not candidates:
+        raise RuntimeError("Gemini returned no response candidates.")
+    parts = candidates[0].get("content", {}).get("parts", [])
+    answer = "".join(part.get("text", "") for part in parts if isinstance(part, dict))
+    if not answer.strip():
+        raise RuntimeError("Gemini returned an empty answer.")
+    return answer.strip()
+
+
 # ---------------------------------------------------------------------------
 # Deterministic local fallback — no API key required.
 # ---------------------------------------------------------------------------
@@ -254,6 +289,8 @@ def ask(question: str) -> dict:
                 answer = _call_anthropic(question, context)
             elif LLM.provider == "openai":
                 answer = _call_openai(question, context)
+            elif LLM.provider == "gemini":
+                answer = _call_gemini(question, context)
             else:
                 raise ValueError(f"Unknown LLM_PROVIDER: {LLM.provider}")
             mode = f"api:{LLM.provider}"

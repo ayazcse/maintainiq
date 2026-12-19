@@ -9,12 +9,12 @@ LEAKAGE DISCIPLINE:
     learning generalizable wear/sensor patterns), raw date/installation_date
     (age_days is used instead), and `uptime_flag`/`hours_run` are kept since
     they are same-day operational facts, not future information.
-  - TIME-AWARE SPLIT: train on the first ~80% of the simulation window by
-    calendar date, test on the trailing ~20%. A random row-level split would
-    leak information because a machine's rolling-window features on one day
-    are highly correlated with its features 1-2 days later — a random split
-    would put near-duplicate rows in both train and test and produce
-    artificially inflated metrics. See docs/ml_methodology.md.
+  - PURGED TIME-AWARE SPLIT: train on the first ~80% of the simulation
+    window by calendar date, purge the final 7 days before the cutoff, and
+    test on the trailing ~20%. The purge matches the forward 7-day label
+    horizon so training labels cannot reach into the holdout period. A random
+    row-level split would also leak near-duplicate rolling-window features.
+    See docs/ml_methodology.md.
 
 Usage:
     python -m src.models.failure_prediction
@@ -53,16 +53,31 @@ def load_dataset() -> pd.DataFrame:
     return df.sort_values("date").reset_index(drop=True)
 
 
-def time_aware_split(df: pd.DataFrame):
+def time_aware_split(df: pd.DataFrame, label_horizon_days: int = 7):
+    """Chronological holdout with a purge gap equal to the forward label horizon.
+
+    Training labels near the cutoff can otherwise look into the test period:
+    a failure in the test window could become a positive training label.
+    Purging the final horizon days prevents that target-window overlap.
+    """
     cutoff = df["date"].quantile(TRAIN_FRACTION_BY_DATE)
-    train = df[df["date"] <= cutoff].copy()
+    train_end = cutoff - pd.Timedelta(days=label_horizon_days)
+    train = df[df["date"] <= train_end].copy()
     test = df[df["date"] > cutoff].copy()
-    log.info("Time-aware split: train up to %s (%s rows), test after (%s rows)",
-              cutoff.date(), len(train), len(test))
-    return train, test, cutoff
+    if train.empty or test.empty:
+        raise ValueError("Time split produced an empty train or test set; check date coverage.")
+    log.info("Purged time split: train through %s (%s rows), purge %s days, test after %s (%s rows)",
+             train_end.date(), len(train), label_horizon_days, cutoff.date(), len(test))
+    return train, test, cutoff, train_end
 
 
-def build_feature_matrix(df: pd.DataFrame, encoder_categories: dict | None = None):
+def build_feature_matrix(
+    df: pd.DataFrame,
+    encoder_categories: dict | None = None,
+    imputation_values: pd.Series | dict | None = None,
+    return_imputation: bool = False,
+):
+    """Build numeric features; fit medians on training data and reuse at inference."""
     feature_cols = [c for c in df.columns if c not in LEAKAGE_COLS and c != LABEL_COL]
     X = df[feature_cols].copy()
 
@@ -71,16 +86,18 @@ def build_feature_matrix(df: pd.DataFrame, encoder_categories: dict | None = Non
 
     for c in CATEGORICAL_COLS:
         if c in X.columns:
-            X[c] = pd.Categorical(X[c], categories=encoder_categories[c])
+            X[c] = pd.Categorical(X[c], categories=encoder_categories.get(c, []))
     X = pd.get_dummies(X, columns=[c for c in CATEGORICAL_COLS if c in X.columns], dummy_na=False)
+    X = X.apply(pd.to_numeric, errors="coerce").replace([np.inf, -np.inf], np.nan)
 
-    # numeric coercion + median impute for anything still missing (early-history
-    # rolling windows before 21 days of data exist); fall back to 0 for any
-    # column that is entirely NaN in a given split (median itself is NaN).
-    X = X.apply(pd.to_numeric, errors="coerce")
-    X = X.replace([np.inf, -np.inf], np.nan)
-    X = X.fillna(X.median(numeric_only=True))
-    X = X.fillna(0.0)
+    if imputation_values is None:
+        medians = X.median(numeric_only=True).fillna(0.0)
+    else:
+        medians = pd.Series(imputation_values, dtype=float)
+
+    X = X.fillna(medians).fillna(0.0)
+    if return_imputation:
+        return X, encoder_categories, medians.to_dict()
     return X, encoder_categories
 
 
@@ -129,13 +146,15 @@ def recommend_threshold(y_true: np.ndarray, y_proba: np.ndarray, min_recall: flo
 
 def main() -> None:
     df = load_dataset()
-    train, test, cutoff = time_aware_split(df)
+    train, test, cutoff, train_end = time_aware_split(df, label_horizon_days=7)
 
     y_train = train[LABEL_COL].values
     y_test = test[LABEL_COL].values
 
-    X_train_raw, cats = build_feature_matrix(train)
-    X_test_raw, _ = build_feature_matrix(test, encoder_categories=cats)
+    X_train_raw, cats, imputation_values = build_feature_matrix(train, return_imputation=True)
+    X_test_raw, _ = build_feature_matrix(
+        test, encoder_categories=cats, imputation_values=imputation_values
+    )
     X_train, X_test = align_columns(X_train_raw, X_test_raw)
 
     log.info("Feature matrix: %s train rows, %s test rows, %s features", len(X_train), len(X_test), X_train.shape[1])
@@ -192,7 +211,8 @@ def main() -> None:
     # ---- persist artifacts --------------------------------------------------
     PATHS.models.mkdir(parents=True, exist_ok=True)
     joblib.dump({"model": best_model, "scaler": best_scaler, "feature_columns": list(X_train.columns),
-                 "categorical_categories": cats, "model_name": best_name}, PATHS.models / "failure_model.pkl")
+                 "categorical_categories": cats, "imputation_values": imputation_values,
+                 "model_name": best_name}, PATHS.models / "failure_model.pkl")
 
     if best_name in ("RandomForest", "XGBoost"):
         importances = pd.Series(best_model.feature_importances_, index=X_train.columns).sort_values(ascending=False)
@@ -208,6 +228,9 @@ def main() -> None:
         "train_date_range": [str(train['date'].min().date()), str(train['date'].max().date())],
         "test_date_range": [str(test['date'].min().date()), str(test['date'].max().date())],
         "split_cutoff_date": str(cutoff.date()),
+        "train_end_date_after_purge": str(train_end.date()),
+        "purge_gap_days": 7,
+        "imputation_strategy": "Training-set medians persisted and reused for test/inference",
         "train_positive_rate": round(float(y_train.mean()), 4),
         "test_positive_rate": round(float(y_test.mean()), 4),
         "n_features": X_train.shape[1],

@@ -21,14 +21,21 @@ Two categories of leakage were explicitly designed against, not just avoided inc
   `n_failures_to_date`, `machine_age_days`, `days_since_last_maintenance`.)
 - Raw `date` / `installation_date` — `machine_age_days` is the derived, appropriate feature.
 
-**2. Split leakage.** The train/test split is **by calendar date** (first 80% of days → train,
-last 20% → test), not a random row split. This matters more than it sounds: a machine's rolling
+**2. Split leakage.** The train/test split is **by calendar date** with a **7-day purge gap** (train ends 7 days
+before the 80th-percentile date; test starts after that date), not a random row split. This matters more than it sounds: a machine's rolling
 21-day sensor average on day *t* is highly correlated with its value on day *t+1*. A random
 split would place near-duplicate rows from the same local time window in both train and test,
-inflating every metric. The temporal split means the test set represents genuinely unseen future
-behavior, including machines' full history evolving in ways the model never saw during training.
+inflating every metric. The purge gap additionally prevents training labels whose forward
+7-day outcome window crosses into the test period. The temporal split means the test set
+represents genuinely unseen future behavior, including machines' full history evolving in ways
+the model never saw during training.
 
-## Model comparison (reference run)
+## Model comparison (historical reference run — pre-purge)
+
+The table below records the original baseline before the 7-day purge and train-only imputation
+were added. It is retained for reproducibility, **not presented as the current validated score**.
+The CI pipeline rebuilds the data and model using the corrected split; update this table only
+from a successful fresh run.
 
 Time-aware split: train through 2025-08-07 (175,500 rows), test after (43,800 rows).
 Test-set positive rate: 3.14% (severe class imbalance, handled via `class_weight="balanced"`
@@ -72,6 +79,17 @@ probability cutoff, `recommend_threshold()` searches the precision-recall curve 
 highest-precision threshold that still achieves **at least 70% recall**, and reports it
 alongside the achieved precision at that point (see `failure_model_card.json`,
 `recommended_threshold`).
+
+## Preprocessing and validation safeguards
+
+Numeric missing values are now imputed using medians fitted on the training partition only.
+Those medians are stored with each model artifact and reused unchanged for holdout evaluation
+and inference, including health scoring, probability calibration and SHAP explanations.
+Test-set statistics are never used to fit preprocessing. The final seven training
+days before the classifier cutoff are purged because its label looks seven days forward; the RUL
+model uses a 60-day purge matching its maximum target horizon. This prevents training target
+windows from overlapping the holdout period. Unit tests cover the classifier safeguards and the
+persisted RUL preprocessing/purge metadata.
 
 ## Probability calibration (a bug I found and fixed)
 

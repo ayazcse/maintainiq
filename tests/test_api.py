@@ -76,3 +76,57 @@ class TestAPI:
     def test_ask_endpoint_rejects_missing_question(self):
         r = self.client.post("/ask", json={})
         assert r.status_code == 422
+
+
+    def test_health_reports_dependencies(self):
+        r = self.client.get("/health")
+        assert r.status_code == 200
+        body = r.json()
+        assert "database_connected" in body
+        assert "reports_present" in body
+        assert "synthetic_data_present" in body
+
+    def test_api_rejects_invalid_limits(self):
+        assert self.client.get("/machines?limit=0").status_code == 422
+        assert self.client.get("/machines?limit=301").status_code == 422
+        assert self.client.get("/anomalies?limit=0").status_code == 422
+
+    def test_ask_rejects_blank_and_oversized_questions(self):
+        assert self.client.post("/ask", json={"question": "   "}).status_code == 422
+        assert self.client.post("/ask", json={"question": "x" * 2001}).status_code == 422
+
+def test_executive_dashboard_is_available_at_root():
+    from src.api.main import app
+    response = TestClient(app).get("/")
+    assert response.status_code == 200
+    assert "MaintainIQ" in response.text
+    assert "AI maintenance analyst" in response.text
+    assert "Failure activity by month" in response.text
+    assert 'href="#analyst"' in response.text
+
+
+def test_dashboard_exposes_machine_lookup_and_ai_controls():
+    from src.api.main import app
+    response = TestClient(app).get("/")
+    assert response.status_code == 200
+    assert "lookupMachine()" in response.text
+    assert "askAnalyst()" in response.text
+    assert "/ask" in response.text
+
+
+def test_json_records_normalizes_nan_and_infinity():
+    import pandas as pd
+    from src.api.main import _json_records
+
+    result = _json_records(pd.DataFrame({
+        "finite": [12.5],
+        "missing": [float("nan")],
+        "positive_infinity": [float("inf")],
+        "negative_infinity": [float("-inf")],
+    }))
+    assert result == [{
+        "finite": 12.5,
+        "missing": None,
+        "positive_infinity": None,
+        "negative_infinity": None,
+    }]
