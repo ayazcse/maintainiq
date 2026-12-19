@@ -37,7 +37,11 @@ class TestFailureModel:
 
         bundle = joblib.load(PATHS.models / "failure_model.pkl")
         df = pd.read_parquet(PATHS.data_processed / "features_daily.parquet").sample(200, random_state=0)
-        X, _ = build_feature_matrix(df, encoder_categories=bundle["categorical_categories"])
+        X, _ = build_feature_matrix(
+            df,
+            encoder_categories=bundle["categorical_categories"],
+            imputation_values=bundle["imputation_values"],
+        )
         X = X.reindex(columns=bundle["feature_columns"], fill_value=0)
         X_input = bundle["scaler"].transform(X) if bundle["scaler"] is not None else X
         proba = bundle["model"].predict_proba(X_input)[:, 1]
