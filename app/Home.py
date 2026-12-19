@@ -170,5 +170,5 @@ top=recs.sort_values(sortcol,ascending=False).head(8)
 visible=[c for c in ["machine_id","machine_type_id","plant_id","criticality","health_score","health_band","failure_probability","priority","expected_failure_impact_inr"] if c in top]
 if visible: st.dataframe(top[visible],width="stretch",hide_index=True)
 else: st.info("No priority machine details are available.")
-st.page_link("app/pages/4_Maintenance_Planning.py",label="Open maintenance planning",icon=":material/arrow_forward:")
+st.page_link("pages/4_Maintenance_Planning.py",label="Open maintenance planning",icon=":material/arrow_forward:")
 render_footer()
