@@ -166,13 +166,14 @@ def machine_detail(machine_id: str):
     recs = _csv("maintenance_recommendations.csv")
     rec_row = recs[recs.machine_id == machine_id]
     if not rec_row.empty:
+        rec = _json_records(rec_row)[0]
         detail.update({
-            "health_score": float(rec_row.iloc[0]["health_score"]),
-            "health_band": rec_row.iloc[0]["health_band"],
-            "failure_probability": float(rec_row.iloc[0]["failure_probability"]),
-            "priority": rec_row.iloc[0]["priority"],
-            "recommended_action": rec_row.iloc[0]["action"],
-            "expected_failure_impact_inr": float(rec_row.iloc[0]["expected_failure_impact_inr"]),
+            "health_score": rec["health_score"],
+            "health_band": rec["health_band"],
+            "failure_probability": rec["failure_probability"],
+            "priority": rec["priority"],
+            "recommended_action": rec["action"],
+            "expected_failure_impact_inr": rec["expected_failure_impact_inr"],
         })
     return detail
 
