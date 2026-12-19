@@ -9,12 +9,12 @@ LEAKAGE DISCIPLINE:
     learning generalizable wear/sensor patterns), raw date/installation_date
     (age_days is used instead), and `uptime_flag`/`hours_run` are kept since
     they are same-day operational facts, not future information.
-  - TIME-AWARE SPLIT: train on the first ~80% of the simulation window by
-    calendar date, test on the trailing ~20%. A random row-level split would
-    leak information because a machine's rolling-window features on one day
-    are highly correlated with its features 1-2 days later — a random split
-    would put near-duplicate rows in both train and test and produce
-    artificially inflated metrics. See docs/ml_methodology.md.
+  - PURGED TIME-AWARE SPLIT: train on the first ~80% of the simulation
+    window by calendar date, purge the final 7 days before the cutoff, and
+    test on the trailing ~20%. The purge matches the forward 7-day label
+    horizon so training labels cannot reach into the holdout period. A random
+    row-level split would also leak near-duplicate rolling-window features.
+    See docs/ml_methodology.md.
 
 Usage:
     python -m src.models.failure_prediction
