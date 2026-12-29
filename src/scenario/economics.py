@@ -37,11 +37,22 @@ def compute_intervention_sensitivity(
         raise ValueError("Effectiveness levels must be finite values strictly between 0 and 1.")
     if len(set(levels)) != len(levels):
         raise ValueError("Effectiveness levels must be unique.")
+    suffixes = [int(round(level * 100)) for level in levels]
+    if len(set(suffixes)) != len(suffixes):
+        raise ValueError("Effectiveness levels must map to unique whole-percent labels.")
 
-    result = impact[list(required)].copy()
+    result = impact[[
+        "machine_id", "priority", "expected_failure_impact_inr",
+        "preventive_intervention_cost_inr",
+    ]].copy()
     exposure = pd.to_numeric(result["expected_failure_impact_inr"], errors="coerce")
     cost = pd.to_numeric(result["preventive_intervention_cost_inr"], errors="coerce")
-    if exposure.isna().any() or cost.isna().any() or (exposure < 0).any() or (cost < 0).any():
+    if (
+        exposure.isna().any() or cost.isna().any()
+        or not np.isfinite(exposure.to_numpy(dtype=float)).all()
+        or not np.isfinite(cost.to_numpy(dtype=float)).all()
+        or (exposure < 0).any() or (cost < 0).any()
+    ):
         raise ValueError("Expected exposure and intervention cost must be finite non-negative values.")
     result["expected_exposure_without_action_inr"] = exposure
     result["preventive_intervention_cost_inr"] = cost
