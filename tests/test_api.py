@@ -84,6 +84,45 @@ class TestAPI:
         r = self.client.get("/failures?limit=5")
         assert r.status_code == 200
 
+    def test_manual_upload_and_cited_query_api(self, monkeypatch, tmp_path):
+        from src.llm import manual_library
+
+        monkeypatch.setattr(
+            manual_library, "_index_path",
+            lambda index_path=None: tmp_path / "manual_index.json",
+        )
+        uploaded = self.client.post(
+            "/documents",
+            files={"file": (
+                "bearing_manual.txt",
+                b"The bearing must be lubricated every 500 operating hours.",
+                "text/plain",
+            )},
+        )
+        assert uploaded.status_code == 201
+        assert uploaded.json()["chunks"] >= 1
+
+        documents = self.client.get("/documents")
+        assert documents.status_code == 200
+        assert documents.json()[0]["source_name"] == "bearing_manual.txt"
+
+        answer = self.client.post("/ask/manual", json={
+            "question": "When should the bearing be lubricated?",
+            "top_k": 3,
+        })
+        assert answer.status_code == 200
+        assert answer.json()["abstained"] is False
+        assert answer.json()["results"][0]["page"] == 1
+
+    def test_manual_upload_requires_admin_token_in_production(self, monkeypatch):
+        monkeypatch.setenv("ENVIRONMENT", "production")
+        monkeypatch.delenv("MAINTAINIQ_ADMIN_TOKEN", raising=False)
+        response = self.client.post(
+            "/documents",
+            files={"file": ("manual.txt", b"Maintenance manual.", "text/plain")},
+        )
+        assert response.status_code == 503
+
     def test_work_order_api_lifecycle_and_audit(self, monkeypatch, tmp_path):
         from src.operations import work_orders
 
