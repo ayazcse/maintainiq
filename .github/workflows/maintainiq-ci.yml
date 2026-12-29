@@ -3,8 +3,6 @@ name: MaintainIQ CI
 on:
   push:
     branches: [main, maintainiq-2.0]
-  pull_request:
-    branches: [main]
 
 jobs:
   test:
@@ -25,5 +23,7 @@ jobs:
           pip install -r requirements.txt
       - name: Compile source and tests
         run: python -m compileall -q config src tests
+      - name: Validate API startup script syntax
+        run: sh -n scripts/start_api.sh
       - name: Run test suite
         run: python -m pytest -q
