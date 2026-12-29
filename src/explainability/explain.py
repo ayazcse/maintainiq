@@ -46,6 +46,10 @@ def _get_background_matrix(bundle) -> pd.DataFrame:
     if key in _BACKGROUND_CACHE:
         return _BACKGROUND_CACHE[key]
     full = pd.read_parquet(PATHS.data_processed / "features_daily.parquet")
+    if bundle.get("train_end_date"):
+        full = full[pd.to_datetime(full["date"]) <= pd.Timestamp(bundle["train_end_date"])]
+    if full.empty:
+        raise ValueError("No training-period rows available for the SHAP background sample.")
     sample = full.sample(min(500, len(full)), random_state=0)
     feature_cols = bundle["feature_columns"]
     cats = bundle["categorical_categories"]
@@ -112,11 +116,17 @@ def explain_rows(df: pd.DataFrame, top_k: int = 5) -> pd.DataFrame:
 
 def global_feature_importance(sample_size: int = 5000) -> pd.DataFrame:
     df = pd.read_parquet(PATHS.data_processed / "features_daily.parquet")
-    sample = df.sample(min(sample_size, len(df)), random_state=0)
     bundle = load_model_bundle()
+    if bundle.get("train_end_date"):
+        df = df[pd.to_datetime(df["date"]) <= pd.Timestamp(bundle["train_end_date"])]
+    if df.empty:
+        raise ValueError("No training-period rows available for global SHAP importance.")
+    sample = df.sample(min(sample_size, len(df)), random_state=0)
     feature_cols = bundle["feature_columns"]
     cats = bundle["categorical_categories"]
-    X, _ = build_feature_matrix(sample, encoder_categories=cats)
+    X, _ = build_feature_matrix(
+        sample, encoder_categories=cats, imputation_values=bundle.get("imputation_values")
+    )
     X = X.reindex(columns=feature_cols, fill_value=0)
 
     explainer, scaler = make_explainer(bundle)
