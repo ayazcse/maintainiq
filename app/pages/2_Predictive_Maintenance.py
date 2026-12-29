@@ -98,7 +98,8 @@ if rul_card_path.is_file():
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("Event-only MAE", f"{card.get('event_only_mae_days', float('nan')):.1f} days")
     c2.metric("Median baseline MAE", f"{card.get('train_event_median_baseline_mae_days', float('nan')):.1f} days")
-    c3.metric("Harrell C-index", f"{card.get('harrell_c_index_sampled', float('nan')):.3f}")
+    c_index = card.get("harrell_c_index_sampled")
+    c3.metric("Harrell C-index", f"{c_index:.3f}" if isinstance(c_index, (int, float)) else "N/A")
     c4.metric("Observed test events", f"{card.get('test_event_rows', 0):,}")
     st.caption(
         f"XGBoost AFT · cap {card.get('rul_cap_days', 60)} days · "
