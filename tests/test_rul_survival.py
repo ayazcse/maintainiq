@@ -34,6 +34,12 @@ def test_survival_targets_keep_events_and_right_censor_non_events():
     # is not an observed event, even when it falls inside the 60-day horizon.
     assert not result.loc["B", "rul_event_observed"]
 
+    # Failure is forecast within 60 days but occurs after this row's
+    # actual observation window; it must be censored at 29 days.
+    assert not result.loc["E", "rul_event_observed"]
+    assert result.loc["E", "rul_lower_bound"] == 29.0
+    assert np.isinf(result.loc["E", "rul_upper_bound"])
+
     # No future event: censor at the end of the available observation window.
     assert not result.loc["C", "rul_event_observed"]
     assert result.loc["C", "rul_lower_bound"] == 10.0
