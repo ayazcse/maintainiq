@@ -21,12 +21,12 @@ Two categories of leakage were explicitly designed against, not just avoided inc
   `n_failures_to_date`, `machine_age_days`, `days_since_last_maintenance`.)
 - Raw `date` / `installation_date` — `machine_age_days` is the derived, appropriate feature.
 
-**2. Split leakage.** The train/test split is **by calendar date** (first 80% of days → train,
-last 20% → test), not a random row split. This matters more than it sounds: a machine's rolling
-21-day sensor average on day *t* is highly correlated with its value on day *t+1*. A random
-split would place near-duplicate rows from the same local time window in both train and test,
-inflating every metric. The temporal split means the test set represents genuinely unseen future
-behavior, including machines' full history evolving in ways the model never saw during training.
+**2. Split leakage.** The MaintainIQ 2.0 classifier uses a **three-way chronological split**
+(train / calibration / untouched test), with all rows from a calendar date kept together. The
+training partition fits preprocessing and candidate models; the calibration partition selects
+the candidate, fits probability calibration, and selects the operating threshold; the final
+trailing test partition is used only once for final reporting. A random row split would place
+near-duplicate rolling-window observations in multiple partitions and inflate metrics.
 
 ## Model comparison (reference run)
 
@@ -73,17 +73,31 @@ highest-precision threshold that still achieves **at least 70% recall**, and rep
 alongside the achieved precision at that point (see `failure_model_card.json`,
 `recommended_threshold`).
 
-## Probability calibration (a bug I found and fixed)
+## Probability calibration and untouched evaluation (MaintainIQ 2.0)
 
-`class_weight="balanced"` improves recall at a low base rate, but it also shifts
-`predict_proba()` away from true calibrated probabilities — average predicted probability came
-out ~0.51 across the whole fleet snapshot, which would make every machine look "at risk" in the
-health score. **Fix:** a one-way isotonic regression (`sklearn.isotonic.IsotonicRegression`) is
-fit mapping raw model score → empirical failure frequency on the model's own time-held-out test
-split, and applied before the probability is used anywhere business-facing (health score, GenAI
-analyst, recommendation engine) — see `src/risk_engine/health_score.py`. In a production system
-this calibration set should be a dedicated third split, not double-used with evaluation; that
-simplification is called out explicitly in the code.
+The original implementation fitted isotonic calibration on the same trailing time holdout
+used to report classifier metrics. That made the reported test metrics optimistic and was not
+an acceptable final evaluation protocol.
+
+MaintainIQ 2.0 now uses three strictly chronological partitions:
+
+1. **Train (first 70% of unique dates):** fit feature category levels, median imputation,
+   scaling, and candidate classifiers. Preprocessing statistics are persisted with the model.
+2. **Calibration (next 15% of unique dates):** compare candidate models by PR-AUC, fit the
+   selected model's isotonic calibrator, and choose the probability threshold for the stated
+   recall target.
+3. **Final test (last 15% of unique dates):** evaluate the selected and calibrated model once.
+   It is not used for model selection, calibration, preprocessing, or threshold tuning.
+
+The persisted model artifact contains the calibrator, training-only imputation values, split
+boundaries, and selected threshold. Fleet health scoring and SHAP inference load this same
+artifact instead of refitting calibration during prediction.
+
+The updated run writes final-test PR-AUC/ROC-AUC, thresholded precision/recall/F1, confusion
+counts, and Brier score to failure_model_card.json. Historical figures in earlier sections
+are from the previous two-way evaluation and are retained only as historical reference; they
+must not be presented as MaintainIQ 2.0 results. The new metrics are not asserted until the
+pipeline has been rerun and the generated model card inspected.
 
 ## Why percentile-based risk tiers, not fixed probability cutoffts
 
