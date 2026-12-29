@@ -32,7 +32,9 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.preprocessing import StandardScaler
 from sklearn.metrics import (average_precision_score, roc_auc_score, precision_recall_curve,
-                              f1_score, precision_score, recall_score, confusion_matrix)
+                              f1_score, precision_score, recall_score, confusion_matrix,
+                              brier_score_loss)
+from sklearn.isotonic import IsotonicRegression
 from xgboost import XGBClassifier
 
 sys.path.append(str(Path(__file__).resolve().parents[2]))
@@ -54,6 +56,7 @@ def load_dataset() -> pd.DataFrame:
 
 
 def time_aware_split(df: pd.DataFrame):
+    """Backward-compatible two-way chronological split used by legacy analyses."""
     cutoff = df["date"].quantile(TRAIN_FRACTION_BY_DATE)
     train = df[df["date"] <= cutoff].copy()
     test = df[df["date"] > cutoff].copy()
@@ -62,7 +65,48 @@ def time_aware_split(df: pd.DataFrame):
     return train, test, cutoff
 
 
-def build_feature_matrix(df: pd.DataFrame, encoder_categories: dict | None = None):
+def temporal_three_way_split(
+    df: pd.DataFrame, train_fraction: float = 0.70, calibration_fraction: float = 0.15
+):
+    """Split by unique calendar dates into train, calibration, and untouched test.
+
+    Rows sharing a date always remain in the same partition. Fractions refer
+    to the number of unique dates, not row counts.
+    """
+    if not 0 < train_fraction < 1 or not 0 < calibration_fraction < 1:
+        raise ValueError("Split fractions must be between 0 and 1.")
+    if train_fraction + calibration_fraction >= 1:
+        raise ValueError("Train + calibration fractions must leave a test partition.")
+
+    dates = pd.Series(pd.to_datetime(df["date"]).dropna().unique()).sort_values().reset_index(drop=True)
+    if len(dates) < 3:
+        raise ValueError("At least three unique dates are required for a temporal three-way split.")
+
+    train_idx = max(1, min(len(dates) - 2, int(len(dates) * train_fraction)))
+    calibration_idx = max(train_idx + 1, min(len(dates) - 1,
+                           int(len(dates) * (train_fraction + calibration_fraction))))
+    train_end = dates.iloc[train_idx - 1]
+    calibration_end = dates.iloc[calibration_idx - 1]
+    date_values = pd.to_datetime(df["date"])
+
+    train = df[date_values <= train_end].copy()
+    calibration = df[(date_values > train_end) & (date_values <= calibration_end)].copy()
+    test = df[date_values > calibration_end].copy()
+    if min(len(train), len(calibration), len(test)) == 0:
+        raise ValueError("Temporal split produced an empty partition.")
+
+    log.info("Temporal split: train through %s (%s rows), calibration through %s (%s rows), test (%s rows)",
+             train_end.date(), len(train), calibration_end.date(), len(calibration), len(test))
+    return train, calibration, test, train_end, calibration_end
+
+
+def build_feature_matrix(
+    df: pd.DataFrame,
+    encoder_categories: dict | None = None,
+    imputation_values: pd.Series | dict | None = None,
+    return_imputation: bool = False,
+):
+    """Build numeric features; fit category levels and imputation on train only."""
     feature_cols = [c for c in df.columns if c not in LEAKAGE_COLS and c != LABEL_COL]
     X = df[feature_cols].copy()
 
@@ -74,13 +118,16 @@ def build_feature_matrix(df: pd.DataFrame, encoder_categories: dict | None = Non
             X[c] = pd.Categorical(X[c], categories=encoder_categories[c])
     X = pd.get_dummies(X, columns=[c for c in CATEGORICAL_COLS if c in X.columns], dummy_na=False)
 
-    # numeric coercion + median impute for anything still missing (early-history
-    # rolling windows before 21 days of data exist); fall back to 0 for any
-    # column that is entirely NaN in a given split (median itself is NaN).
     X = X.apply(pd.to_numeric, errors="coerce")
     X = X.replace([np.inf, -np.inf], np.nan)
-    X = X.fillna(X.median(numeric_only=True))
-    X = X.fillna(0.0)
+    if imputation_values is None:
+        fitted_imputation = X.median(numeric_only=True).fillna(0.0)
+    else:
+        fitted_imputation = pd.Series(imputation_values, dtype=float)
+
+    X = X.fillna(fitted_imputation).fillna(0.0)
+    if return_imputation:
+        return X, encoder_categories, fitted_imputation
     return X, encoder_categories
 
 
@@ -129,92 +176,133 @@ def recommend_threshold(y_true: np.ndarray, y_proba: np.ndarray, min_recall: flo
 
 def main() -> None:
     df = load_dataset()
-    train, test, cutoff = time_aware_split(df)
+    train, calibration, test, train_end, calibration_end = temporal_three_way_split(df)
 
-    y_train = train[LABEL_COL].values
-    y_test = test[LABEL_COL].values
+    y_train = train[LABEL_COL].astype(int).values
+    y_calibration = calibration[LABEL_COL].astype(int).values
+    y_test = test[LABEL_COL].astype(int).values
+    if len(np.unique(y_train)) < 2 or len(np.unique(y_calibration)) < 2 or len(np.unique(y_test)) < 2:
+        raise ValueError("Each temporal partition must contain both failure classes; adjust simulation window or split fractions.")
 
-    X_train_raw, cats = build_feature_matrix(train)
-    X_test_raw, _ = build_feature_matrix(test, encoder_categories=cats)
-    X_train, X_test = align_columns(X_train_raw, X_test_raw)
+    X_train_raw, cats, imputation = build_feature_matrix(train, return_imputation=True)
+    X_calibration_raw, _ = build_feature_matrix(
+        calibration, encoder_categories=cats, imputation_values=imputation
+    )
+    X_test_raw, _ = build_feature_matrix(
+        test, encoder_categories=cats, imputation_values=imputation
+    )
+    X_train, X_calibration = align_columns(X_train_raw, X_calibration_raw)
+    X_train, X_test = align_columns(X_train, X_test)
+    X_calibration = X_calibration.reindex(columns=X_train.columns, fill_value=0)
+    X_test = X_test.reindex(columns=X_train.columns, fill_value=0)
 
-    log.info("Feature matrix: %s train rows, %s test rows, %s features", len(X_train), len(X_test), X_train.shape[1])
-    log.info("Train positive rate: %.4f | Test positive rate: %.4f", y_train.mean(), y_test.mean())
+    log.info("Feature matrix: %s train, %s calibration, %s test rows; %s features",
+             len(X_train), len(X_calibration), len(X_test), X_train.shape[1])
+    log.info("Positive rates — train %.4f | calibration %.4f | test %.4f",
+             y_train.mean(), y_calibration.mean(), y_test.mean())
 
-    results = []
-    models = {}
-
-    # ---- 1. Logistic Regression baseline (scaled, class-balanced) ----------
     scaler = StandardScaler()
     X_train_scaled = scaler.fit_transform(X_train)
+    X_calibration_scaled = scaler.transform(X_calibration)
     X_test_scaled = scaler.transform(X_test)
-    logreg = LogisticRegression(max_iter=2000, class_weight="balanced", random_state=SIM.random_seed)
-    logreg.fit(X_train_scaled, y_train)
-    proba = logreg.predict_proba(X_test_scaled)[:, 1]
-    results.append(evaluate("LogisticRegression", y_test, proba))
-    models["LogisticRegression"] = (logreg, scaler)
 
-    # ---- 2. Random Forest ---------------------------------------------------
-    # n_estimators/max_depth chosen to balance predictive capacity against
-    # training time on constrained hardware; validated not to materially change
-    # the model comparison story vs. a larger forest (see docs/ml_methodology.md).
-    rf = RandomForestClassifier(n_estimators=150, max_depth=8, min_samples_leaf=30,
-                                 class_weight="balanced", random_state=SIM.random_seed, n_jobs=-1)
-    rf.fit(X_train, y_train)
-    proba = rf.predict_proba(X_test)[:, 1]
-    results.append(evaluate("RandomForest", y_test, proba))
-    models["RandomForest"] = (rf, None)
+    candidates = {
+        "LogisticRegression": (LogisticRegression(
+            max_iter=2000, class_weight="balanced", random_state=SIM.random_seed
+        ), scaler, X_calibration_scaled, X_test_scaled),
+        "RandomForest": (RandomForestClassifier(
+            n_estimators=150, max_depth=8, min_samples_leaf=30,
+            class_weight="balanced", random_state=SIM.random_seed, n_jobs=-1
+        ), None, X_calibration, X_test),
+        "XGBoost": (XGBClassifier(
+            n_estimators=250, max_depth=5, learning_rate=0.06, subsample=0.85,
+            colsample_bytree=0.85,
+            scale_pos_weight=(y_train == 0).sum() / max(1, (y_train == 1).sum()),
+            eval_metric="aucpr", random_state=SIM.random_seed, n_jobs=-1
+        ), None, X_calibration, X_test),
+    }
 
-    # ---- 3. XGBoost ----------------------------------------------------------
-    scale_pos_weight = (y_train == 0).sum() / max(1, (y_train == 1).sum())
-    xgb = XGBClassifier(
-        n_estimators=250, max_depth=5, learning_rate=0.06, subsample=0.85, colsample_bytree=0.85,
-        scale_pos_weight=scale_pos_weight, eval_metric="aucpr", random_state=SIM.random_seed, n_jobs=-1,
-    )
-    xgb.fit(X_train, y_train)
-    proba = xgb.predict_proba(X_test)[:, 1]
-    results.append(evaluate("XGBoost", y_test, proba))
-    models["XGBoost"] = (xgb, None)
+    fitted = {}
+    calibration_results = []
+    for name, (model, model_scaler, x_cal, _) in candidates.items():
+        model.fit(X_train_scaled if model_scaler else X_train, y_train)
+        raw_calibration = model.predict_proba(x_cal)[:, 1]
+        calibration_results.append({
+            "model": name,
+            "calibration_pr_auc": float(average_precision_score(y_calibration, raw_calibration)),
+            "calibration_roc_auc": float(roc_auc_score(y_calibration, raw_calibration)),
+        })
+        fitted[name] = (model, model_scaler)
 
-    results_df = pd.DataFrame(results).sort_values("pr_auc", ascending=False)
-    print("\n=== Model comparison (test set, time-aware holdout) ===")
-    print(results_df.to_string(index=False))
+    # Model selection uses calibration data only; the final test remains untouched.
+    selected = max(calibration_results, key=lambda item: item["calibration_pr_auc"])
+    best_name = selected["model"]
+    best_model, best_scaler = fitted[best_name]
+    x_cal = X_calibration_scaled if best_scaler else X_calibration
+    x_test = X_test_scaled if best_scaler else X_test
+    raw_calibration = best_model.predict_proba(x_cal)[:, 1]
+    raw_test = best_model.predict_proba(x_test)[:, 1]
 
-    best_name = results_df.iloc[0]["model"]
-    best_model, best_scaler = models[best_name]
-    best_proba = (best_model.predict_proba(scaler.transform(X_test) if best_scaler else X_test)[:, 1])
-    threshold_rec = recommend_threshold(y_test, best_proba, min_recall=0.70)
-    print(f"\nBest model: {best_name}")
-    print("Business-driven threshold recommendation (prioritizing recall, "
-          "since a missed failure costs far more than a false alarm):")
+    calibrator = IsotonicRegression(out_of_bounds="clip", y_min=0.0, y_max=1.0)
+    calibrator.fit(raw_calibration, y_calibration)
+    calibrated_calibration = calibrator.predict(raw_calibration)
+    calibrated_test = calibrator.predict(raw_test)
+
+    threshold_rec = recommend_threshold(y_calibration, calibrated_calibration, min_recall=0.70)
+    threshold = threshold_rec["recommended_threshold"]
+    test_metrics = evaluate(best_name, y_test, calibrated_test, threshold=threshold)
+    test_metrics["brier_score"] = round(float(brier_score_loss(y_test, calibrated_test)), 5)
+    test_metrics["raw_test_pr_auc"] = round(float(average_precision_score(y_test, raw_test)), 4)
+    test_metrics["raw_test_roc_auc"] = round(float(roc_auc_score(y_test, raw_test)), 4)
+
+    print("\n=== Model selection (calibration partition only) ===")
+    print(json.dumps(calibration_results, indent=2))
+    print(f"Selected model: {best_name}")
+    print("\n=== Final untouched temporal test metrics ===")
+    print(json.dumps(test_metrics, indent=2))
+    print("\nThreshold selected on calibration partition:")
     print(json.dumps(threshold_rec, indent=2))
 
-    # ---- persist artifacts --------------------------------------------------
     PATHS.models.mkdir(parents=True, exist_ok=True)
-    joblib.dump({"model": best_model, "scaler": best_scaler, "feature_columns": list(X_train.columns),
-                 "categorical_categories": cats, "model_name": best_name}, PATHS.models / "failure_model.pkl")
+    PATHS.reports.mkdir(parents=True, exist_ok=True)
+    joblib.dump({
+        "model": best_model, "scaler": best_scaler,
+        "feature_columns": list(X_train.columns),
+        "categorical_categories": cats, "imputation_values": imputation,
+        "model_name": best_name, "calibrator": calibrator,
+        "recommended_threshold": threshold,
+        "split_strategy": "chronological_train_calibration_test",
+        "train_end_date": str(pd.Timestamp(train_end).date()),
+        "calibration_end_date": str(pd.Timestamp(calibration_end).date()),
+    }, PATHS.models / "failure_model.pkl")
 
     if best_name in ("RandomForest", "XGBoost"):
         importances = pd.Series(best_model.feature_importances_, index=X_train.columns).sort_values(ascending=False)
         importances.head(25).to_csv(PATHS.reports / "failure_model_feature_importance.csv")
-        print("\nTop 15 feature importances:")
-        print(importances.head(15))
 
-    PATHS.reports.mkdir(parents=True, exist_ok=True)
     model_card = {
-        "objective": f"Predict whether a machine will experience a failure within the next {7} days.",
+        "objective": "Predict failure within the next 7 days at machine-day grain.",
         "label": LABEL_COL,
-        "train_rows": len(X_train), "test_rows": len(X_test),
-        "train_date_range": [str(train['date'].min().date()), str(train['date'].max().date())],
-        "test_date_range": [str(test['date'].min().date()), str(test['date'].max().date())],
-        "split_cutoff_date": str(cutoff.date()),
-        "train_positive_rate": round(float(y_train.mean()), 4),
-        "test_positive_rate": round(float(y_test.mean()), 4),
-        "n_features": X_train.shape[1],
-        "models_compared": results,
+        "split_strategy": "chronological train / calibration / untouched test",
+        "train_rows": len(X_train), "calibration_rows": len(X_calibration), "test_rows": len(X_test),
+        "train_date_range": [str(pd.to_datetime(train["date"]).min().date()), str(pd.to_datetime(train["date"]).max().date())],
+        "calibration_date_range": [str(pd.to_datetime(calibration["date"]).min().date()), str(pd.to_datetime(calibration["date"]).max().date())],
+        "test_date_range": [str(pd.to_datetime(test["date"]).min().date()), str(pd.to_datetime(test["date"]).max().date())],
+        "train_end_date": str(pd.Timestamp(train_end).date()),
+        "calibration_end_date": str(pd.Timestamp(calibration_end).date()),
+        "positive_rates": {
+            "train": round(float(y_train.mean()), 5),
+            "calibration": round(float(y_calibration.mean()), 5),
+            "test": round(float(y_test.mean()), 5),
+        },
+        "models_compared_on_calibration": calibration_results,
         "best_model": best_name,
+        "calibration_method": "isotonic",
+        "threshold_selection_partition": "calibration",
         "recommended_threshold": threshold_rec,
+        "untouched_test_metrics": test_metrics,
         "leakage_columns_excluded": sorted(LEAKAGE_COLS),
+        "preprocessing_fit_partition": "train_only",
     }
     with open(PATHS.reports / "failure_model_card.json", "w") as fh:
         json.dump(model_card, fh, indent=2, default=str)
