@@ -47,6 +47,7 @@ def _connect(db_path: str | Path | None = None) -> sqlite3.Connection:
     conn = sqlite3.connect(_database_path(db_path), timeout=5.0)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA busy_timeout = 5000")
+    conn.execute("PRAGMA foreign_keys = ON")
     conn.executescript(
         """
         CREATE TABLE IF NOT EXISTS work_orders (
