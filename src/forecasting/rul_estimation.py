@@ -123,7 +123,11 @@ class AFTPredictor:
 
     def predict(self, features: pd.DataFrame) -> np.ndarray:
         matrix = xgb.DMatrix(features)
-        log_time = self.booster.predict(matrix, output_margin=True)
+        best_iteration = getattr(self.booster, "best_iteration", None)
+        iteration_range = (0, int(best_iteration) + 1) if best_iteration is not None else (0, 0)
+        log_time = self.booster.predict(
+            matrix, output_margin=True, iteration_range=iteration_range
+        )
         return np.clip(np.exp(log_time), 0.0, float(self.cap_days))
 
 
