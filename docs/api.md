@@ -37,7 +37,17 @@ rules are configurable demonstration guardrails, not OEM-approved operating limi
 All pagination limits are validated. Missing pipeline artifacts return 503 instead of an
 unhandled file-not-found error.
 
-## What-if scenario evaluation\n\n### `POST /scenarios/evaluate`\n\nAccepts `machine_id` plus bounded deltas for vibration, temperature, average load, and\noperating hours. It rebuilds the latest rolling sensor features, then compares baseline and\nscenario probabilities using the persisted calibrated failure classifier. Out-of-training-range\nfeatures are returned as warnings. The output is model sensitivity analysis, not a physical or\ncausal forecast.\n\n## Telemetry ingestion and processing
+## What-if scenario evaluation
+
+### `POST /scenarios/evaluate`
+
+Accepts `machine_id` plus bounded deltas for vibration, temperature, average load, and
+operating hours. It rebuilds the latest rolling sensor features, then compares baseline and
+scenario probabilities using the persisted calibrated failure classifier. Out-of-training-range
+features are returned as warnings. The output is model sensitivity analysis, not a physical or
+causal forecast.
+
+## Telemetry ingestion and processing
 
 The local telemetry queue uses SQLite, a bounded pending-event count, unique event IDs,
 payload hashes, and a single-process consumer. Replaying the same ID and payload is idempotent;
@@ -64,13 +74,13 @@ Allowed reading keys: `vibration_mm_s`, `temperature_c`, `pressure_bar`,
 `rotational_speed_rpm`, `acoustic_db`, and `power_kw`.
 
 Responses: 202 queued/already received; 404 unknown machine; 409 conflicting event ID;
-422 invalid payload; 429 queue capacity reached; 503 machine dimension unavailable.
+422 invalid payload; 429 queue capacity reached; 503 machine dimension unavailable or production token not configured. In production, the `X-Telemetry-Ingest-Token` header must match `TELEMETRY_INGEST_TOKEN`.
 
 ### `POST /telemetry/process?batch_size=100`
 
 Consumes 1–1000 pending events and creates illustrative rule-based alerts. This endpoint
 is intended for a trusted local demonstration; authentication and a distributed worker
-are required before exposing processing controls publicly.
+are required before exposing processing controls publicly. In production, `X-Telemetry-Admin-Token` must match `TELEMETRY_ADMIN_TOKEN`.
 
 ### `GET /telemetry/status`
 
@@ -97,8 +107,9 @@ python -m src.ingestion.telemetry_simulator --count 100 --seed 42 --process
   proposed → approved → assigned → in progress → completed, with cancellation paths.
 - `GET /work-orders/{work_order_id}/audit` — return the creation and transition history.
 
-All write operations require `X-MaintainIQ-Admin-Token` when a token is configured. In
-production mode, writes fail closed until `MAINTAINIQ_ADMIN_TOKEN` is configured. The local
+Work-order and document writes require `X-MaintainIQ-Admin-Token`; in production they fail
+closed until `MAINTAINIQ_ADMIN_TOKEN` is configured. The analyst endpoint requires
+`X-MaintainIQ-Analyst-Token` in production, backed by `MAINTAINIQ_ANALYST_TOKEN`. The local
 SQLite register is a simulated CMMS workflow, not a real technician or maintenance system.
 
 ## Maintenance document retrieval
@@ -122,7 +133,7 @@ Body: `{"question":"Which machines are most likely to fail?"}`.
 
 Question length is restricted to 3–1000 characters and whitespace-only prompts are rejected.
 The response identifies local fallback or provider mode. A provider-backed call requires
-credentials supplied through environment variables; do not commit keys.
+credentials supplied through environment variables; do not commit keys. In production, the API also requires the analyst access token.
 
 ## Testing
 
