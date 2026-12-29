@@ -13,9 +13,9 @@ tool a plant manager could actually use.
 
 This is a portfolio project. The dataset is synthetic but built from a physically-motivated
 simulation (a hidden "wear" state drives sensor drift, maintenance resets, and failure hazard —
-see [`docs/data_generation.md`](docs/data_generation.md)), and every number in this README, the
-app, and the docs comes from actually running the pipeline in this repository — nothing is
-invented. Where a result is weak or a model underperforms, that's reported too (see the
+see [`docs/data_generation.md`](docs/data_generation.md)), and all reported model/data metrics and sample figures come from running the pipeline in this
+repository. UI counts and implementation metadata describe the checked-in application, not
+model results. Where a result is weak or a model underperforms, that's reported too (see the
 Model Card and [`docs/ml_methodology.md`](docs/ml_methodology.md) for two examples).
 
 ---
@@ -45,7 +45,7 @@ Model Card and [`docs/ml_methodology.md`](docs/ml_methodology.md) for two exampl
 | GenAI analyst | Grounded Q&A, local fallback + optional real LLM | `src/llm/` |
 | API | FastAPI, readiness, telemetry ingestion/alerts, drift diagnostics | `src/api/` |
 | App | Streamlit, 10 pages including scenarios, monitoring, work orders, and manuals | `app/` |
-| Tests | Automated pytest suite covering ML validation, APIs, and telemetry queue behaviour | `tests/` |
+| Tests | Automated pytest suite covering ML validation, APIs, telemetry, work orders, scenarios, and manual retrieval | `tests/` |
 | Power BI | Star-schema exports + DAX + Power Query + page spec | `dashboard/` |
 
 ## Quickstart (Windows 11, PowerShell)
@@ -105,7 +105,7 @@ MaintainIQ/
 │   ├── data_generation/    # simulator (domain.py, simulate.py, engine.py)
 │   ├── validation/         # data quality engine
 │   ├── ingestion/          # warehouse loader + bounded telemetry queue + simulator
-│   ├── monitoring/         # PSI/KS feature distribution diagnostics
+│   ├── monitoring/         # PSI/KS feature distribution diagnostics\n│   ├── scenario/           # bounded what-if scoring\n│   ├── operations/         # audited work-order state machine
 │   ├── feature_engineering/
 │   ├── statistics/         # EDA + hypothesis tests
 │   ├── anomaly_detection/
