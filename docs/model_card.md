@@ -68,17 +68,18 @@ dominate, directly validating the wear-driven simulation design (`docs/data_gene
 `vibration_mm_s_mean_roll21d` (0.047), `vibration_mm_s_mean_roll7d` (0.046),
 `vibration_mm_s_mean_drift_3v21` (0.031) — six of the top eight features are vibration-derived.
 
-**Probability calibration:** Raw `predict_proba()` output is NOT calibrated (class-weighting
-shifts it) — see `docs/ml_methodology.md`. Business-facing probabilities (health score, GenAI
-analyst) apply a post-hoc isotonic recalibration fit on the held-out test split.
+**Probability calibration (MaintainIQ 2.0):** Raw `predict_proba()` output is not assumed
+calibrated. The persisted isotonic calibrator is fitted on the dedicated chronological
+calibration partition; the trailing final-test partition is reserved for one-time evaluation.
+Health-score and SHAP probability outputs consume the persisted calibrator.
 
 **Known limitations:**
 - PR-AUC is low in absolute terms (expected at this base rate — see interpretation in
   `docs/ml_methodology.md`).
-- Results are sensitive to the random seed and exact train/test split: an earlier run on a
-  different regeneration of the same simulator had Logistic Regression winning instead of
-  Random Forest, with similar overall ROC-AUC (~0.65-0.66) in both cases. This is reported
-  directly rather than treated as a settled result — see `docs/ml_methodology.md`.
+- The metrics in the table above are historical results from the earlier two-way split, not a
+  MaintainIQ 2.0 result. The new pipeline records expanding-window fold metrics and final-test
+  subgroup diagnostics in the generated model card; those results must be reviewed after a
+  successful run before making a model-selection claim.
 - By design (see `docs/data_generation.md`), a fraction of ground-truth failures are
   wear-independent, which caps the achievable recall/precision for any model on this dataset —
   this is a property of the (documented) data-generating process, not just this model.
@@ -96,7 +97,7 @@ real-world observed equipment outcomes.
 
 **Target construction:**
 - Failure observed within 60 days: event, with exact lower and upper time bounds.
-- Failure beyond 60 days: right-censored at 60 days.
+- Failure beyond 60 days: right-censored at the smaller of 60 days and the available follow-up.
 - No future failure in the observation window: right-censored at the available follow-up,
   capped at 60 days.
 - No follow-up: excluded.
@@ -115,8 +116,9 @@ validation only.
 - Event/censor counts and exact temporal split boundaries.
 
 **Status:** The old ordinary-regression result (15.13-day MAE vs 14.83-day naive baseline) is
-historical only. The AFT model has been implemented but has not yet been run end-to-end in this
-environment. Do not claim improvement until fresh metrics and tests are verified.
+historical only. The AFT model and subgroup reporting have been implemented but have not yet
+been run end-to-end in this environment. Do not claim improvement until fresh metrics and tests
+are verified.
 
 **Limitations:** Synthetic data only; event-only MAE does not describe error for censored
 machines; sampled concordance is a ranking metric, not an individual prediction interval.
