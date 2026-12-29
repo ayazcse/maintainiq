@@ -104,7 +104,7 @@ pipeline has been rerun and the generated model card inspected.
 The classifier pipeline now runs three expanding-window folds over the development period
 (train plus calibration only). Each fold refits category levels, median imputation, optional
 scaling, and a fresh estimator using that fold's training window; validation is always later
-than training. Fold reports include PR-AUC, ROC-AUC, Brier score, positive rate, row counts,
+than training. Fold reports include PR-AUC, ROC-AUC, raw (uncalibrated) Brier score, positive rate, row counts,
 and date boundaries. The untouched final test is not used to choose a model or tune thresholds.
 
 The final classifier test report also includes plant, machine-type, and criticality subgroup
