@@ -48,7 +48,9 @@ def population_stability_index(
 
     edges = np.unique(np.quantile(ref, np.linspace(0.0, 1.0, bins + 1)))
     if len(edges) == 1:
-        edges = np.array([-np.inf, edges[0], np.inf], dtype=float)
+        center = float(edges[0])
+        margin = max(abs(center) * 1e-6, 1e-6)
+        edges = np.array([-np.inf, center - margin, center + margin, np.inf], dtype=float)
     else:
         edges[0] = -np.inf
         edges[-1] = np.inf
