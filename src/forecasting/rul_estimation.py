@@ -175,7 +175,7 @@ def main() -> None:
         encoder_categories=categories, imputation_values=imputation,
     )
     X_train, X_validation = align_columns(X_train_raw, X_validation_raw)
-    X_train, X_test = align_columns(X_train, X_test)
+    X_train, X_test = align_columns(X_train, X_test_raw)
     X_validation = X_validation.reindex(columns=X_train.columns, fill_value=0)
     X_test = X_test.reindex(columns=X_train.columns, fill_value=0)
 
