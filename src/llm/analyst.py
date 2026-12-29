@@ -276,3 +276,39 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
+
+def run_diagnostics() -> dict:
+    """Exercise retrieval + answer generation and report whether a real LLM ran."""
+    question = "Which machines are most likely to fail?"
+    route, context = route_and_build(question)
+    data_ok = bool(context.get("available")) and bool(context.get("machines"))
+    result = ask(question) if data_ok else None
+    answer = result["answer"] if result else ""
+    mode = result["mode"] if result else "not_run"
+    required = ["FINDING", "EVIDENCE", "RISK", "BUSINESS IMPACT",
+                "RECOMMENDED ACTION", "LIMITATIONS"]
+    sections_ok = all(header in answer for header in required)
+    known_ids = {str(m.get("machine_id", "")).upper() for m in context.get("machines", [])}
+    mentioned_ids = set(re.findall(r"M-?\d{3,4}", answer.upper()))
+    mentioned_ids = {re.sub(r"^M(\d)", r"M-\1", mid) for mid in mentioned_ids}
+    known_normalized = {re.sub(r"^M(\d)", r"M-\1", mid) for mid in known_ids}
+    ids_ok = bool(known_normalized) and bool(mentioned_ids) and mentioned_ids.issubset(known_normalized)
+    real_llm = mode.startswith("api:")
+    api_failed = mode == "local_fallback_after_api_error"
+    checks = [
+        {"name": "Analytics data retrieval", "status": "pass" if data_ok else "fail",
+         "detail": f"Route: {route}; retrieved {len(context.get('machines', []))} risk-ranked machines." if data_ok else "Risk analytics report is unavailable."},
+        {"name": "LLM provider execution", "status": "pass" if real_llm else ("fail" if api_failed else "warning"),
+         "detail": f"Live provider response received ({mode})." if real_llm else ("Provider call failed; local fallback was used." if api_failed else "No provider key configured; deterministic local fallback is active.")},
+        {"name": "Answer structure", "status": "pass" if sections_ok else "fail",
+         "detail": "All six required answer sections are present." if sections_ok else "One or more required answer sections are missing."},
+        {"name": "Machine-ID grounding", "status": "pass" if ids_ok else "fail",
+         "detail": f"Answer references known fleet IDs: {', '.join(sorted(mentioned_ids))}." if ids_ok else "Could not verify answer machine IDs against retrieved fleet context."},
+    ]
+    overall = "pass" if all(c["status"] == "pass" for c in checks) else (
+        "fail" if any(c["status"] == "fail" for c in checks) else "warning")
+    return {"status": overall, "provider": LLM.provider or "not_configured",
+            "model": LLM.model if LLM.provider else None,
+            "mode": mode, "route": route, "checks": checks,
+            "answer_preview": answer[:1200]}

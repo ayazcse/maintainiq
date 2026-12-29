@@ -158,6 +158,14 @@ def failures(machine_id: Optional[str] = None, limit: int = Query(50, le=2000)):
     return _json_records(df)
 
 
+
+@app.post("/ai/diagnostics")
+def ai_diagnostics():
+    """Run an end-to-end AI analyst diagnostic against current fleet analytics."""
+    from src.llm.analyst import run_diagnostics
+    return run_diagnostics()
+
+
 @app.post("/ask")
 def ask_analyst(req: AskRequest):
     result = llm_ask(req.question)
