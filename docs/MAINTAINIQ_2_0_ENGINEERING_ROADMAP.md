@@ -34,7 +34,8 @@ MaintainIQ is an industrial predictive-maintenance portfolio platform for a fict
 - Bounded local telemetry queue and historical feature-distribution drift diagnostics (initial implementation; not production streaming or live model-performance monitoring).
 - Rule-based recommendations, knapsack scheduling, local deterministic GenAI fallback and optional LLM integration.
 - FastAPI, Streamlit, SQLite default, PostgreSQL schema/support, Power BI export/DAX/Power Query documentation.
-- Audited simulated work-order lifecycle and local manual retrieval with page citations.\n- Interactive what-if scenario page and historical model-monitoring page in Streamlit.
+- Audited simulated work-order lifecycle and local manual retrieval with page citations.
+- Interactive what-if scenario page and historical model-monitoring page in Streamlit.
 - Current failure-model reference metrics are modest (ROC-AUC ~0.66; PR-AUC ~0.07) and must remain honestly reported.
 - RUL model is documented as not beating the naive baseline (-2.1%).
 - The 2.0 classifier uses a dedicated calibration partition and untouched final test; calibration and subgroup outputs still require a successful full-pipeline run.
