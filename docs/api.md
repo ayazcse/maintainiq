@@ -43,6 +43,8 @@ unhandled file-not-found error.
 
 ### `POST /scenarios/evaluate`
 
+In production, requires `X-MaintainIQ-Analyst-Token` matching `MAINTAINIQ_ANALYST_TOKEN`.
+
 Accepts `machine_id` plus bounded deltas for vibration, temperature, average load, and
 operating hours. It rebuilds the latest rolling sensor features, then compares baseline and
 scenario probabilities using the persisted calibrated failure classifier. Out-of-training-range
@@ -102,7 +104,7 @@ python -m src.ingestion.telemetry_simulator --count 100 --seed 42 --process
 ## Maintenance work orders
 
 - `GET /work-orders` — list simulated work orders; optional `status` and `limit`.
-- `POST /work-orders` — create a proposed work order from a supplied machine/action/priority.
+- `POST /work-orders` — create a proposed work order from a supplied machine/action/priority; machine ID must exist in the generated machine dimension.
 - `POST /work-orders/from-recommendation/{machine_id}` — create a work order from the current
   recommendation for that machine.
 - `PATCH /work-orders/{work_order_id}/transition` — move through the guarded state machine:
