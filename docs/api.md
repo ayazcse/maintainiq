@@ -37,7 +37,7 @@ rules are configurable demonstration guardrails, not OEM-approved operating limi
 All pagination limits are validated. Missing pipeline artifacts return 503 instead of an
 unhandled file-not-found error.
 
-## Telemetry ingestion and processing
+## What-if scenario evaluation\n\n### `POST /scenarios/evaluate`\n\nAccepts `machine_id` plus bounded deltas for vibration, temperature, average load, and\noperating hours. It rebuilds the latest rolling sensor features, then compares baseline and\nscenario probabilities using the persisted calibrated failure classifier. Out-of-training-range\nfeatures are returned as warnings. The output is model sensitivity analysis, not a physical or\ncausal forecast.\n\n## Telemetry ingestion and processing
 
 The local telemetry queue uses SQLite, a bounded pending-event count, unique event IDs,
 payload hashes, and a single-process consumer. Replaying the same ID and payload is idempotent;
