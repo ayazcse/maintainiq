@@ -22,6 +22,7 @@ STAGES = [
     ("Data quality validation", "src.validation.data_quality"),
     ("Warehouse load", "src.ingestion.load_warehouse"),
     ("Feature engineering", "src.feature_engineering.build_features"),
+    ("Historical feature drift diagnostics", "src.monitoring.drift"),
     ("EDA / statistics", "src.statistics.eda"),
     ("Anomaly detection", "src.anomaly_detection.detect"),
     ("Failure prediction model training", "src.models.failure_prediction"),
