@@ -28,6 +28,11 @@ sys.path.append(str(Path(__file__).resolve().parents[2]))
 from config.settings import PATHS  # noqa: E402
 from src.llm.analyst import ask as llm_ask  # noqa: E402
 from src.scenario.digital_twin import evaluate_machine_scenario  # noqa: E402
+from src.operations.work_orders import (  # noqa: E402
+    ActiveWorkOrderExistsError, InvalidWorkOrderTransitionError,
+    WorkOrderNotFoundError, create_work_order, list_work_orders,
+    transition_work_order, work_order_audit,
+)
 from src.ingestion.telemetry import (  # noqa: E402
     ALLOWED_SENSORS, IdempotencyConflictError, QueueFullError,
     enqueue_event, list_alerts, process_pending_events, queue_status,
@@ -73,6 +78,33 @@ class TelemetryIngestRequest(BaseModel):
         if any(not math.isfinite(number) for number in value.values()):
             raise ValueError("sensor values must be finite numbers")
         return value
+
+
+class WorkOrderCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    machine_id: str = Field(min_length=1, max_length=64)
+    title: str = Field(min_length=3, max_length=160)
+    action: str = Field(min_length=3, max_length=1000)
+    priority: str = Field(pattern="^(CRITICAL|HIGH|MEDIUM|LOW)$")
+    actor: str = Field(min_length=1, max_length=80)
+    reason: str = Field(min_length=3, max_length=500)
+
+
+class WorkOrderFromRecommendationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    actor: str = Field(min_length=1, max_length=80)
+    reason: str = Field(min_length=3, max_length=500)
+
+
+class WorkOrderTransitionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    to_status: str = Field(min_length=3, max_length=20)
+    actor: str = Field(min_length=1, max_length=80)
+    reason: str = Field(min_length=3, max_length=500)
+    assigned_to: str | None = Field(default=None, max_length=80)
 
 
 class ScenarioRequest(BaseModel):
@@ -311,6 +343,94 @@ def telemetry_status():
 @app.get("/telemetry/alerts")
 def telemetry_alerts(limit: int = Query(100, ge=1, le=1000)):
     return list_alerts(limit=limit)
+
+
+@app.get("/work-orders")
+def get_work_orders(
+    status: str | None = None,
+    limit: int = Query(100, ge=1, le=1000),
+):
+    try:
+        return list_work_orders(status=status, limit=limit)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/work-orders")
+def post_work_order(
+    req: WorkOrderCreateRequest,
+    x_maintainiq_admin_token: str | None = Header(default=None),
+):
+    _require_telemetry_token("MAINTAINIQ_ADMIN_TOKEN", x_maintainiq_admin_token)
+    try:
+        return create_work_order(
+            machine_id=req.machine_id,
+            title=req.title,
+            action=req.action,
+            priority=req.priority,
+            actor=req.actor,
+            reason=req.reason,
+        )
+    except ActiveWorkOrderExistsError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/work-orders/from-recommendation/{machine_id}")
+def create_recommended_work_order(
+    machine_id: str,
+    req: WorkOrderFromRecommendationRequest,
+    x_maintainiq_admin_token: str | None = Header(default=None),
+):
+    _require_telemetry_token("MAINTAINIQ_ADMIN_TOKEN", x_maintainiq_admin_token)
+    recommendations = _csv("maintenance_recommendations.csv")
+    row = recommendations[recommendations["machine_id"].astype(str) == machine_id]
+    if row.empty:
+        raise HTTPException(status_code=404, detail=f"No recommendation exists for machine {machine_id}.")
+    recommendation = row.iloc[0]
+    try:
+        return create_work_order(
+            machine_id=machine_id,
+            title=f"Maintenance intervention for {machine_id}",
+            action=str(recommendation["action"]),
+            priority=str(recommendation["priority"]),
+            actor=req.actor,
+            reason=req.reason,
+        )
+    except ActiveWorkOrderExistsError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.patch("/work-orders/{work_order_id}/transition")
+def patch_work_order_transition(
+    work_order_id: int,
+    req: WorkOrderTransitionRequest,
+    x_maintainiq_admin_token: str | None = Header(default=None),
+):
+    _require_telemetry_token("MAINTAINIQ_ADMIN_TOKEN", x_maintainiq_admin_token)
+    try:
+        return transition_work_order(
+            work_order_id,
+            to_status=req.to_status,
+            actor=req.actor,
+            reason=req.reason,
+            assigned_to=req.assigned_to,
+        )
+    except WorkOrderNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except (InvalidWorkOrderTransitionError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/work-orders/{work_order_id}/audit")
+def get_work_order_audit(work_order_id: int):
+    try:
+        return work_order_audit(work_order_id)
+    except WorkOrderNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @app.post("/scenarios/evaluate")
