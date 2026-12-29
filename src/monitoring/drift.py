@@ -87,8 +87,8 @@ def compare_feature_distributions(
     for column in columns:
         if column not in reference or column not in current:
             continue
-        ref_raw = pd.to_numeric(reference[column], errors="coerce")
-        cur_raw = pd.to_numeric(current[column], errors="coerce")
+        ref_raw = pd.to_numeric(reference[column], errors="coerce").replace([np.inf, -np.inf], np.nan)
+        cur_raw = pd.to_numeric(current[column], errors="coerce").replace([np.inf, -np.inf], np.nan)
         ref_values = ref_raw[np.isfinite(ref_raw)]
         cur_values = cur_raw[np.isfinite(cur_raw)]
         ref_missing = float(ref_raw.isna().mean())
