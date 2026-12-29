@@ -99,6 +99,28 @@ are from the previous two-way evaluation and are retained only as historical ref
 must not be presented as MaintainIQ 2.0 results. The new metrics are not asserted until the
 pipeline has been rerun and the generated model card inspected.
 
+## Rolling-origin stability and subgroup diagnostics (MaintainIQ 2.0)
+
+The classifier pipeline now runs three expanding-window folds over the development period
+(train plus calibration only). Each fold refits category levels, median imputation, optional
+scaling, and a fresh estimator using that fold's training window; validation is always later
+than training. Fold reports include PR-AUC, ROC-AUC, Brier score, positive rate, row counts,
+and date boundaries. The untouched final test is not used to choose a model or tune thresholds.
+
+The final classifier test report also includes plant, machine-type, and criticality subgroup
+metrics (sample count, positive count/rate, PR-AUC where positives exist, ROC-AUC only where
+both classes exist, and Brier score). Small groups are omitted below the configured minimum
+sample size; single-class groups explicitly report that ROC-AUC is unavailable rather than
+manufacturing a value.
+
+The RUL final-test report includes equipment subgroup counts, event/censor counts, event rate,
+and conditional event-only MAE/RMSE/mean error. These error metrics apply only to rows with an
+observed event; censored rows are not treated as exact failure times.
+
+These are evaluation procedures, not performance claims. Actual fold and subgroup results are
+written into the generated model cards only after a successful pipeline run. Results on this
+synthetic simulator do not establish real-world equipment performance.
+
 ## Why percentile-based risk tiers, not fixed probability cutoffts
 
 The maintenance decision engine originally used fixed cutoffs (>0.60 = HIGH, etc.) tuned when
@@ -142,8 +164,7 @@ of real factory performance.
 
 ## What I would change in production
 
-- Three-way split (train/calibration/test) instead of reusing the test set for isotonic
-  calibration.
+- Continue expanding-window evaluation across new time periods and monitor whether fold and subgroup performance remains stable.
 - Try monotonic constraints on the gradient boosting models for sensor-drift features (vibration
   should never *decrease* modeled risk, for example) — would likely close the gap with logistic
   regression while keeping the interpretability benefit of monotonicity.
