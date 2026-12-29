@@ -39,11 +39,10 @@ from pathlib import Path
 import joblib
 import numpy as np
 import pandas as pd
-from sklearn.isotonic import IsotonicRegression
 
 sys.path.append(str(Path(__file__).resolve().parents[2]))
 from config.settings import HEALTH_BANDS, PATHS  # noqa: E402
-from src.models.failure_prediction import build_feature_matrix, time_aware_split  # noqa: E402
+from src.models.failure_prediction import build_feature_matrix  # noqa: E402
 from src.utils.logging_setup import get_logger  # noqa: E402
 
 log = get_logger("risk_engine.health_score")
@@ -69,25 +68,19 @@ def band_for_score(score: float) -> str:
     return "Critical"
 
 
-def fit_probability_calibrator() -> IsotonicRegression:
-    """Fit raw_score -> empirical_failure_frequency on the classifier's own
-    time-held-out test split (see module docstring for the caveat)."""
-    df = pd.read_parquet(PATHS.data_processed / "features_daily.parquet")
-    df = df.sort_values("date").reset_index(drop=True)
-    _, test, _ = time_aware_split(df)
+def fit_probability_calibrator():
+    """Return the persisted calibrator fitted on the dedicated calibration split.
 
+    Kept under the historical function name for compatibility. It deliberately
+    does not fit on the final test set or refit at prediction time.
+    """
     bundle = joblib.load(PATHS.models / "failure_model.pkl")
-    feature_cols = bundle["feature_columns"]
-    cats = bundle["categorical_categories"]
-    model, scaler = bundle["model"], bundle["scaler"]
-
-    X, _ = build_feature_matrix(test, encoder_categories=cats)
-    X = X.reindex(columns=feature_cols, fill_value=0)
-    X_input = scaler.transform(X) if scaler is not None else X
-    raw_scores = model.predict_proba(X_input)[:, 1]
-
-    calibrator = IsotonicRegression(out_of_bounds="clip", y_min=0.0, y_max=1.0)
-    calibrator.fit(raw_scores, test["failure_within_7d"].values)
+    calibrator = bundle.get("calibrator")
+    if calibrator is None:
+        raise RuntimeError(
+            "Failure model artifact has no leakage-safe calibrator. "
+            "Retrain with: python -m src.models.failure_prediction"
+        )
     return calibrator
 
 
@@ -109,12 +102,19 @@ def compute_health_scores(as_of_date: str | None = None) -> pd.DataFrame:
     feature_cols = bundle["feature_columns"]
     cats = bundle["categorical_categories"]
     model, scaler = bundle["model"], bundle["scaler"]
-    X, _ = build_feature_matrix(df, encoder_categories=cats)
+    X, _ = build_feature_matrix(
+        df, encoder_categories=cats, imputation_values=bundle.get("imputation_values")
+    )
     X = X.reindex(columns=feature_cols, fill_value=0)
     X_input = scaler.transform(X) if scaler is not None else X
     raw_score = model.predict_proba(X_input)[:, 1]
 
-    calibrator = fit_probability_calibrator()
+    calibrator = bundle.get("calibrator")
+    if calibrator is None:
+        raise RuntimeError(
+            "Failure model artifact has no leakage-safe calibrator. "
+            "Retrain with: python -m src.models.failure_prediction"
+        )
     df["failure_probability"] = calibrator.predict(raw_score)
     df["failure_probability_raw_model_score"] = raw_score
 
