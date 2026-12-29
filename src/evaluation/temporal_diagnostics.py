@@ -110,7 +110,8 @@ def rolling_origin_classification(
             "positive_rate": round(float(y_validation.mean()), 6),
             "pr_auc": round(float(average_precision_score(y_validation, scores)), 6),
             "roc_auc": round(float(roc_auc_score(y_validation, scores)), 6),
-            "brier_score": round(float(brier_score_loss(y_validation, scores)), 6),
+            "raw_brier_score": round(float(brier_score_loss(y_validation, scores)), 6),
+            "probability_stage": "raw_estimator_output_not_calibrated",
         })
         previous_validation_end = validation_end
 
