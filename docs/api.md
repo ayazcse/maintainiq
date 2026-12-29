@@ -87,6 +87,33 @@ Generate deterministic synthetic events locally:
 python -m src.ingestion.telemetry_simulator --count 100 --seed 42 --process
 ```
 
+## Maintenance work orders
+
+- `GET /work-orders` — list simulated work orders; optional `status` and `limit`.
+- `POST /work-orders` — create a proposed work order from a supplied machine/action/priority.
+- `POST /work-orders/from-recommendation/{machine_id}` — create a work order from the current
+  recommendation for that machine.
+- `PATCH /work-orders/{work_order_id}/transition` — move through the guarded state machine:
+  proposed → approved → assigned → in progress → completed, with cancellation paths.
+- `GET /work-orders/{work_order_id}/audit` — return the creation and transition history.
+
+All write operations require `X-MaintainIQ-Admin-Token` when a token is configured. In
+production mode, writes fail closed until `MAINTAINIQ_ADMIN_TOKEN` is configured. The local
+SQLite register is a simulated CMMS workflow, not a real technician or maintenance system.
+
+## Maintenance document retrieval
+
+- `GET /documents` — list indexed manual metadata.
+- `POST /documents` — upload PDF/TXT/Markdown (max 10 MB, PDF max 200 pages); requires
+  `X-MaintainIQ-Admin-Token` in production.
+- `POST /ask/manual` — TF-IDF lexical retrieval with source filename and page citations.
+  Low-confidence retrieval abstains; the endpoint returns excerpts, not generated maintenance
+  instructions.
+
+Document content is treated as untrusted source text. The local retrieval baseline does not
+execute embedded instructions and is not a semantic embedding/vector database. Manual index
+storage is local and ephemeral unless a persistent disk is configured.
+
 ## Analyst
 
 ### `POST /ask`
