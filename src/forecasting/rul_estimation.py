@@ -30,6 +30,7 @@ sys.path.append(str(Path(__file__).resolve().parents[2]))
 from config.settings import PATHS, SIM  # noqa: E402
 from src.models.failure_prediction import build_feature_matrix, align_columns  # noqa: E402
 from src.utils.logging_setup import get_logger  # noqa: E402
+from src.evaluation.temporal_diagnostics import rul_subgroup_metrics  # noqa: E402
 
 log = get_logger("forecasting.rul_estimation")
 
@@ -227,6 +228,15 @@ def main() -> None:
         predicted_test[sample_positions],
     )
 
+    subgroup_results = rul_subgroup_metrics(
+        test.reset_index(drop=True),
+        test["rul_observed_days"].to_numpy(dtype=float),
+        predicted_test,
+        test_events,
+        group_columns=("plant_id", "machine_type_id", "criticality"),
+        min_event_rows=10,
+    )
+
     print("\n=== Censor-aware RUL evaluation (chronological final test) ===")
     print(f"Rows: {len(test):,} | observed events: {int(test_events.sum()):,} | censored: {int((~test_events).sum()):,}")
     print(f"Event-only MAE: {mae:.2f} days | RMSE: {rmse:.2f} days")
@@ -262,6 +272,7 @@ def main() -> None:
         "event_only_rmse_days": round(rmse, 3),
         "train_event_median_baseline_mae_days": round(baseline_mae, 3),
         "harrell_c_index_sampled": round(c_index, 4) if np.isfinite(c_index) else None,
+        "final_test_subgroup_diagnostics": subgroup_results,
         "c_index_sample_size": sample_n,
         "rul_cap_days": RUL_CAP_DAYS,
         "train_end_date": str(pd.Timestamp(train_end).date()),
