@@ -13,9 +13,9 @@ from src.forecasting.rul_estimation import (
 def test_survival_targets_keep_events_and_right_censor_non_events():
     end = pd.Timestamp("2025-04-30")
     frame = pd.DataFrame({
-        "date": pd.to_datetime(["2025-04-01", "2025-01-01", "2025-04-20", "2025-04-30"]),
-        "days_to_next_failure": [12.0, 90.0, np.nan, np.nan],
-        "machine_id": ["A", "B", "C", "D"],
+        "date": pd.to_datetime(["2025-04-01", "2025-01-01", "2025-04-20", "2025-04-30", "2025-04-01"]),
+        "days_to_next_failure": [12.0, 90.0, np.nan, np.nan, 45.0],
+        "machine_id": ["A", "B", "C", "D", "E"],
     })
 
     result = build_survival_targets(frame, end).set_index("machine_id")
