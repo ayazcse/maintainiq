@@ -29,6 +29,7 @@ STAGES = [
     ("RUL estimation", "src.forecasting.rul_estimation"),
     ("Explainability (SHAP)", "src.explainability.explain"),
     ("Business impact", "src.risk_engine.business_impact"),
+    ("Intervention economics sensitivity", "src.scenario.economics"),
     ("Maintenance decision engine", "src.recommendations.decision_engine"),
     ("Schedule optimizer", "src.optimization.scheduler"),
 ]
