@@ -25,7 +25,8 @@ MaintainIQ is an industrial predictive-maintenance portfolio platform for a fict
 
 - Synthetic multi-plant dataset and reproducible data-generation pipeline.
 - Data-quality validation, SQL analytics, feature engineering, statistics, anomaly detection.
-- Failure classifiers, censor-aware AFT RUL survival modelling, SHAP explainability, risk scoring, business-impact estimates.\n- Bounded local telemetry queue and historical feature-distribution drift diagnostics (initial implementation; not production streaming or live model-performance monitoring).
+- Failure classifiers, censor-aware AFT RUL survival modelling, SHAP explainability, risk scoring, business-impact estimates.
+- Bounded local telemetry queue and historical feature-distribution drift diagnostics (initial implementation; not production streaming or live model-performance monitoring).
 - Rule-based recommendations, knapsack scheduling, local deterministic GenAI fallback and optional LLM integration.
 - FastAPI, Streamlit, SQLite default, PostgreSQL schema/support, Power BI export/DAX/Power Query documentation.
 - Current failure-model reference metrics are modest (ROC-AUC ~0.66; PR-AUC ~0.07) and must remain honestly reported.
