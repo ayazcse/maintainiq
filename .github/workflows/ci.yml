@@ -2,7 +2,7 @@ name: MaintainIQ CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, maintainiq-2.0]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: maintainiq-ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   test:
@@ -38,8 +38,11 @@ jobs:
       - name: Create environment file
         run: cp .env.example .env
 
-      - name: Compile dashboard Python files
-        run: python -m compileall -q app
+      - name: Compile application and dashboard Python files
+        run: python -m compileall -q app config src tests
+
+      - name: Validate API startup script syntax
+        run: sh -n scripts/start_api.sh
 
       - name: Rebuild synthetic dataset and analytics artifacts
         run: python scripts/run_pipeline.py
