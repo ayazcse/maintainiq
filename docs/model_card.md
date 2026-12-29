@@ -87,42 +87,39 @@ analyst) apply a post-hoc isotonic recalibration fit on the held-out test split.
 
 ---
 
-## 2. Remaining Useful Life (RUL) Regressor
+## 2. Remaining Useful Life (RUL) — MaintainIQ 2.0
 
-**Objective:** Estimate days remaining until the next failure, capped at 60 days.
+**Objective:** Estimate capped time to next failure (maximum 60 days) using survival modelling.
 
-**Ground truth caveat:** `days_to_next_failure` comes directly from the simulator's internal
-failure timestamps — it is a simulation label, not a real-world validated measurement. Treated
-throughout as illustrative, never as a validated forecast.
+**Ground truth caveat:** Failure timestamps come from the synthetic simulator. They are not
+real-world observed equipment outcomes.
 
-**Training data:** Right-censored — only rows with a *known* future failure within the 60-day
-cap are used for training/evaluation (57,463 of 219,300 total rows); rows with no failure within
-the horizon are excluded rather than assigned a fabricated exact RUL value.
+**Target construction:**
+- Failure observed within 60 days: event, with exact lower and upper time bounds.
+- Failure beyond 60 days: right-censored at 60 days.
+- No future failure in the observation window: right-censored at the available follow-up,
+  capped at 60 days.
+- No follow-up: excluded.
 
-**Model:** XGBoost regression, same leakage-safe feature set as the classifier (minus the label
-itself), same time-aware split.
+**Model:** XGBoost Accelerated Failure Time (AFT), normal log-time distribution. Censored rows
+contribute through lower/upper survival bounds rather than being dropped.
 
-**Metrics (test set, uncensored rows only):**
+**Evaluation protocol:** chronological 70% train / 15% validation / 15% untouched final test,
+partitioned by unique calendar dates. Preprocessing is fit on train only; early stopping uses
+validation only.
 
-| Metric | Value |
-|---|---|
-| MAE | 15.13 days |
-| RMSE | 17.54 days |
-| Naive baseline (predict training mean) MAE | 14.83 days |
-| **Result vs. baseline** | **Model does NOT beat the naive baseline (-2.1%)** |
+**Metrics generated on each run** in `data/processed/reports/rul_model_card.json`:
+- Event-only MAE/RMSE, conditional on a failure being observed within the capped horizon.
+- Training-event-median baseline MAE on the exact same final-test event rows.
+- Harrell concordance index on a deterministic sample of up to 5,000 final-test rows.
+- Event/censor counts and exact temporal split boundaries.
 
-**Honest finding (verbatim from `rul_model_card.json`):** *"The learned model does NOT beat a
-naive 'predict the training mean' baseline on this dataset. This is reported rather than hidden:
-because a meaningful share of simulated failures are wear-independent (random hazard, by design),
-the exact day-count-to-failure is only weakly learnable from sensor drift, even though the binary
-7-day failure classifier (ROC-AUC ~0.66) does show real skill. Practical takeaway: treat the
-binary risk classifier and the 0-100 health score as the primary decision signals; use this RUL
-estimate as a rough, low-confidence planning aid only, not a precise countdown."*
+**Status:** The old ordinary-regression result (15.13-day MAE vs 14.83-day naive baseline) is
+historical only. The AFT model has been implemented but has not yet been run end-to-end in this
+environment. Do not claim improvement until fresh metrics and tests are verified.
 
-**Reported uncertainty:** ± MAE (15.7 days) as a simple, honest error band — not a fabricated
-confidence interval from a model that doesn't produce one natively.
-
----
+**Limitations:** Synthetic data only; event-only MAE does not describe error for censored
+machines; sampled concordance is a ranking metric, not an individual prediction interval.
 
 ## Data leakage checklist (both models)
 
