@@ -49,7 +49,7 @@ def _get_background_matrix(bundle) -> pd.DataFrame:
     sample = full.sample(min(500, len(full)), random_state=0)
     feature_cols = bundle["feature_columns"]
     cats = bundle["categorical_categories"]
-    X_bg, _ = build_feature_matrix(sample, encoder_categories=cats)
+    X_bg, _ = build_feature_matrix(sample, encoder_categories=cats, imputation_values=bundle.get("imputation_values"))
     X_bg = X_bg.reindex(columns=feature_cols, fill_value=0)
     _BACKGROUND_CACHE[key] = X_bg
     return X_bg
@@ -77,7 +77,7 @@ def explain_rows(df: pd.DataFrame, top_k: int = 5) -> pd.DataFrame:
     feature_cols = bundle["feature_columns"]
     cats = bundle["categorical_categories"]
 
-    X, _ = build_feature_matrix(df, encoder_categories=cats)
+    X, _ = build_feature_matrix(df, encoder_categories=cats, imputation_values=bundle.get("imputation_values"))
     X = X.reindex(columns=feature_cols, fill_value=0)
 
     explainer, scaler = make_explainer(bundle)
@@ -90,7 +90,11 @@ def explain_rows(df: pd.DataFrame, top_k: int = 5) -> pd.DataFrame:
         shap_values = shap_values[:, :, -1]
 
     model = bundle["model"]
-    proba = (model.predict_proba(X_input)[:, 1] if scaler is not None else model.predict_proba(X)[:, 1])
+    raw_proba = (model.predict_proba(X_input)[:, 1] if scaler is not None else model.predict_proba(X)[:, 1])
+    calibrator = bundle.get("calibrator")
+    if calibrator is None:
+        raise RuntimeError("Failure model artifact has no persisted calibrator; retrain the model.")
+    proba = calibrator.predict(raw_proba)
 
     results = []
     for i in range(len(df)):
