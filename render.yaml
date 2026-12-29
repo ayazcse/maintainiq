@@ -20,6 +20,8 @@ services:
         sync: false
       - key: TELEMETRY_ADMIN_TOKEN
         sync: false
+      - key: MAINTAINIQ_ADMIN_TOKEN
+        sync: false
       - key: N_MACHINES
         value: "60"
       - key: SENSOR_INTERVAL_HOURS
