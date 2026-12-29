@@ -154,6 +154,18 @@ class TestAPI:
         })
         assert response.status_code == 404
 
+    def test_telemetry_ingest_requires_token_in_production(self, monkeypatch):
+        monkeypatch.setenv("ENVIRONMENT", "production")
+        monkeypatch.delenv("TELEMETRY_INGEST_TOKEN", raising=False)
+        machine_id = self.client.get("/machines?limit=1").json()[0]["machine_id"]
+        response = self.client.post("/telemetry/ingest", json={
+            "event_id": "production-token-required",
+            "machine_id": machine_id,
+            "timestamp": "2025-01-01T00:00:00Z",
+            "readings": {"vibration_mm_s": 2.0},
+        })
+        assert response.status_code == 503
+
     def test_telemetry_rejects_unsupported_sensor(self):
         machine_id = self.client.get("/machines?limit=1").json()[0]["machine_id"]
         response = self.client.post("/telemetry/ingest", json={
