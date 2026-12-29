@@ -9,9 +9,11 @@ services:
     dockerfilePath: ./Dockerfile
     dockerContext: .
     dockerCommand: sh scripts/start_api.sh
-    healthCheckPath: /health
+    healthCheckPath: /ready
     autoDeployTrigger: commit
     envVars:
+      - key: AUTO_RUN_PIPELINE
+        value: "true"
       - key: N_MACHINES
         value: "60"
       - key: SENSOR_INTERVAL_HOURS
