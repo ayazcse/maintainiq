@@ -22,7 +22,7 @@ copy .env.example .env
 # Edit .env if you want to change machine count, date range, or point at PostgreSQL.
 # Defaults (DB_ENGINE=sqlite, no LLM key) work out of the box.
 
-# 5. Run the full pipeline (~5-8 minutes on a typical laptop)
+# 5. Run the full pipeline (runtime depends on CPU, machine count, and model stages)
 python scripts\run_pipeline.py
 
 # 6. Launch the app
