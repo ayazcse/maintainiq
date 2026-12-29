@@ -24,7 +24,7 @@ def test_psi_detects_a_material_distribution_shift():
 def test_feature_comparison_reports_missingness_and_insufficient_samples():
     reference = pd.DataFrame({
         "sensor": np.arange(100, dtype=float),
-        "small": np.arange(10, dtype=float),
+        "small": np.r_[np.arange(10, dtype=float), [np.nan] * 90],
     })
     current = pd.DataFrame({
         "sensor": np.r_[np.arange(90, dtype=float), [np.nan] * 10],
