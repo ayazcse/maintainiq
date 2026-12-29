@@ -241,6 +241,31 @@ def _fallback_response(route: str, context: dict, question: str) -> str:
     )
 
 
+
+def _call_gemini(question: str, context: dict) -> str:
+    """Call Gemini through its REST generateContent API."""
+    import requests
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{LLM.model}:generateContent"
+    response = requests.post(
+        url,
+        params={"key": LLM.api_key},
+        json={
+            "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
+            "contents": [{"role": "user", "parts": [{"text": (
+                f"Question: {question}\\n\\nContext JSON:\\n{json.dumps(context, default=str)}"
+            )}]}],
+            "generationConfig": {"maxOutputTokens": 700, "temperature": 0.2},
+        },
+        timeout=45,
+    )
+    response.raise_for_status()
+    payload = response.json()
+    parts = payload.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+    answer = "".join(part.get("text", "") for part in parts)
+    if not answer.strip():
+        raise ValueError("Gemini returned an empty response.")
+    return answer.strip()
+
 def ask(question: str) -> dict:
     route, context = route_and_build(question)
     log.info("Routed question to '%s'", route)
@@ -254,6 +279,8 @@ def ask(question: str) -> dict:
                 answer = _call_anthropic(question, context)
             elif LLM.provider == "openai":
                 answer = _call_openai(question, context)
+            elif LLM.provider == "gemini":
+                answer = _call_gemini(question, context)
             else:
                 raise ValueError(f"Unknown LLM_PROVIDER: {LLM.provider}")
             mode = f"api:{LLM.provider}"
