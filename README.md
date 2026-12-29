@@ -38,10 +38,10 @@ Model Card and [`docs/ml_methodology.md`](docs/ml_methodology.md) for two exampl
 | Business impact | Failure risk → ₹ financial exposure | `src/risk_engine/business_impact.py` |
 | Decision engine | Rule-based priority queue | `src/recommendations/` |
 | Optimizer | Knapsack-based capacity-constrained scheduling | `src/optimization/` |
-| Monitoring | PSI/KS feature-distribution shift and missingness report (historical, synthetic) | `src/monitoring/` |
+| Monitoring | PSI/KS feature-distribution shift and missingness report (historical, synthetic) | `src/monitoring/` |\n| Scenario analysis | Bounded machine what-if scoring with rolling-feature rebuild and extrapolation warnings | `src/scenario/` |
 | GenAI analyst | Grounded Q&A, local fallback + optional real LLM | `src/llm/` |
 | API | FastAPI, readiness, telemetry ingestion/alerts, drift diagnostics | `src/api/` |
-| App | Streamlit, 6 pages | `app/` |
+| App | Streamlit, 8 pages including what-if scenarios and model monitoring | `app/` |
 | Tests | Automated pytest suite covering ML validation, APIs, and telemetry queue behaviour | `tests/` |
 | Power BI | Star-schema exports + DAX + Power Query + page spec | `dashboard/` |
 
