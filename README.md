@@ -39,9 +39,9 @@ Model Card and [`docs/ml_methodology.md`](docs/ml_methodology.md) for two exampl
 | Decision engine | Rule-based priority queue | `src/recommendations/` |
 | Optimizer | Knapsack-based capacity-constrained scheduling | `src/optimization/` |
 | GenAI analyst | Grounded Q&A, local fallback + optional real LLM | `src/llm/` |
-| API | FastAPI, 10 endpoints | `src/api/` |
+| API | FastAPI, readiness checks, telemetry ingestion/queue/alerts | `src/api/` |
 | App | Streamlit, 6 pages | `app/` |
-| Tests | Automated pytest suite with GitHub Actions verification | `tests/` |
+| Tests | Automated pytest suite covering ML validation, APIs, and telemetry queue behaviour | `tests/` |
 | Power BI | Star-schema exports + DAX + Power Query + page spec | `dashboard/` |
 
 ## Quickstart (Windows 11, PowerShell)
@@ -56,7 +56,7 @@ pip install -r requirements.txt
 copy .env.example .env
 
 # 3. Run the full pipeline (generates data, validates, loads DB, engineers
-#    features, trains models, computes risk/business outputs) — about 5-8 minutes.
+#    features, trains models, computes risk/business outputs) — runtime depends on CPU and machine count.
 python scripts\run_pipeline.py
 
 # 4. Launch the app
@@ -86,7 +86,7 @@ run them one at a time.
   this environment. Instead: clean CSV exports, the DAX measures, Power Query steps, and an
   exact page-by-page import guide are provided (`docs/powerbi.md`), so recreating the dashboard
   is copy-paste work, not guesswork.
-- **The GenAI analyst runs with zero API cost by default** (`LLM_PROVIDER` unset in `.env`) using
+- **The telemetry demo uses a bounded local SQLite queue with idempotent event IDs and deterministic threshold alerts; it is not a distributed production broker and local data is ephemeral on Render without a persistent disk.\n- **The GenAI analyst runs with zero API cost by default** (`LLM_PROVIDER` unset in `.env`) using
   a deterministic template that reads the same structured context a real LLM call would get.
   Set `LLM_PROVIDER`/`LLM_API_KEY` to route through Anthropic or OpenAI instead.
 
@@ -101,7 +101,7 @@ MaintainIQ/
 ├── src/
 │   ├── data_generation/    # simulator (domain.py, simulate.py, engine.py)
 │   ├── validation/         # data quality engine
-│   ├── ingestion/          # warehouse loader (SQLite/Postgres via SQLAlchemy)
+│   ├── ingestion/          # warehouse loader + bounded telemetry queue + simulator
 │   ├── feature_engineering/
 │   ├── statistics/         # EDA + hypothesis tests
 │   ├── anomaly_detection/
@@ -115,7 +115,7 @@ MaintainIQ/
 │   └── api/                # FastAPI
 ├── app/                    # Streamlit (Home.py + pages/)
 ├── dashboard/               # Power BI exports, DAX, Power Query
-├── tests/                  # pytest (56 tests)
+├── tests/                  # pytest suite
 ├── scripts/                # PowerShell + Python orchestration + Render API entrypoint
 └── docs/                   # architecture, methodology, business logic, interview prep, etc.
 ```
