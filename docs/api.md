@@ -137,7 +137,8 @@ credentials supplied through environment variables; do not commit keys. In produ
 
 ## Testing
 
-`tests/test_api.py`, `tests/test_telemetry_queue.py`, and
-`tests/test_telemetry_simulator.py` cover API validation, queue idempotency/capacity,
-consumer alert creation, and deterministic simulator behaviour. The complete pytest suite
+`tests/test_api.py`, `tests/test_telemetry_queue.py`, `tests/test_telemetry_simulator.py`,
+`tests/test_work_orders.py`, `tests/test_digital_twin.py`, `tests/test_manual_library.py`, and
+`tests/test_drift_monitoring.py` cover API validation, idempotency, work-order state transitions,
+scenario feature rebuilding, cited retrieval/abstention, and historical drift diagnostics. The complete pytest suite
 is run by GitHub Actions.
