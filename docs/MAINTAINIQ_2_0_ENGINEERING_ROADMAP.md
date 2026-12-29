@@ -8,7 +8,8 @@ Status: implementation roadmap. This document distinguishes verified current lim
 - [x] Phase 1A implementation: three chronological partitions; train-only category/imputation/scaling fit; calibration-only candidate selection, isotonic calibration, and threshold selection; untouched-test metrics including Brier score; persist model preprocessing/calibrator metadata; consume persisted calibration in health-score and SHAP inference.
 - [ ] Phase 0 verification: GitHub Actions run and full local pipeline execution still need to be observed. No passing status is claimed yet.
 - [ ] Phase 1A verification: regenerate artifacts, inspect final model card and calibration diagnostics, run full regression suite.
-- [ ] Phase 1B: RUL censoring/target audit and baseline comparison.
+- [x] Phase 1B implementation: construct event/right-censoring bounds through the 60-day horizon; train XGBoost AFT on event and censored rows; use chronological train/validation/untouched-test partitions; add event-only error, median baseline, sampled Harrell C-index, model-card metadata, and unit tests.
+- [ ] Phase 1B verification: execute the AFT training pipeline, inspect fresh model-card metrics, and run full regression suite.
 - [ ] Phase 1C: rolling-origin evaluation and subgroup diagnostics.
 
 ## Product direction
