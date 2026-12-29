@@ -32,6 +32,7 @@ rules are configurable demonstration guardrails, not OEM-approved operating limi
 - `GET /anomalies` — top simulated historical anomalies; `limit` 1–1000.
 - `GET /maintenance/priorities` — recommendation queue; `limit` 1–300.
 - `GET /failures` — failure history; optional `machine_id`, `limit` 1–2000.
+- `GET /monitoring/drift` — retrospective PSI/KS/missingness report comparing early and late synthetic feature windows. This is not proof of concept drift or model performance loss.
 
 All pagination limits are validated. Missing pipeline artifacts return 503 instead of an
 unhandled file-not-found error.
