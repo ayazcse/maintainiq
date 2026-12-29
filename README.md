@@ -43,7 +43,7 @@ Model Card and [`docs/ml_methodology.md`](docs/ml_methodology.md) for two exampl
 | Work orders | Audited maintenance state machine with guarded transitions | `src/operations/` |
 | Manual retrieval | PDF/TXT/Markdown ingestion, TF-IDF retrieval, page citations, abstention | `src/llm/manual_library.py` |
 | GenAI analyst | Grounded Q&A, local fallback + optional real LLM | `src/llm/` |
-| API | FastAPI, readiness, telemetry ingestion/alerts, drift diagnostics | `src/api/` |
+| API | FastAPI, readiness, telemetry, scenarios, work orders, manuals, drift, analyst | `src/api/` |
 | App | Streamlit, 10 pages including scenarios, monitoring, work orders, and manuals | `app/` |
 | Tests | Automated pytest suite covering ML validation, APIs, telemetry, work orders, scenarios, and manual retrieval | `tests/` |
 | Power BI | Star-schema exports + DAX + Power Query + page spec | `dashboard/` |
@@ -105,7 +105,9 @@ MaintainIQ/
 │   ├── data_generation/    # simulator (domain.py, simulate.py, engine.py)
 │   ├── validation/         # data quality engine
 │   ├── ingestion/          # warehouse loader + bounded telemetry queue + simulator
-│   ├── monitoring/         # PSI/KS feature distribution diagnostics\n│   ├── scenario/           # bounded what-if scoring\n│   ├── operations/         # audited work-order state machine
+│   ├── monitoring/         # PSI/KS feature distribution diagnostics
+│   ├── scenario/           # bounded what-if scoring
+│   ├── operations/         # audited work-order state machine
 │   ├── feature_engineering/
 │   ├── statistics/         # EDA + hypothesis tests
 │   ├── anomaly_detection/
