@@ -20,11 +20,12 @@ from typing import Optional
 
 import pandas as pd
 from fastapi import FastAPI, HTTPException, Query
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 sys.path.append(str(Path(__file__).resolve().parents[2]))
 from config.settings import PATHS  # noqa: E402
 from src.llm.analyst import ask as llm_ask  # noqa: E402
+from src.scenario.digital_twin import evaluate_machine_scenario  # noqa: E402
 from src.ingestion.telemetry import (  # noqa: E402
     ALLOWED_SENSORS, IdempotencyConflictError, QueueFullError,
     enqueue_event, list_alerts, process_pending_events, queue_status,
@@ -47,6 +48,8 @@ def _csv(name: str) -> pd.DataFrame:
 
 
 class TelemetryIngestRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     event_id: str = Field(min_length=1, max_length=128)
     machine_id: str = Field(min_length=1, max_length=64)
     timestamp: datetime
@@ -70,7 +73,19 @@ class TelemetryIngestRequest(BaseModel):
         return value
 
 
+class ScenarioRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    machine_id: str = Field(min_length=1, max_length=64)
+    delta_vibration_mm_s: float = Field(default=0.0, ge=-5.0, le=10.0)
+    delta_temperature_c: float = Field(default=0.0, ge=-30.0, le=60.0)
+    delta_load_percent: float = Field(default=0.0, ge=-50.0, le=50.0)
+    delta_hours_run: float = Field(default=0.0, ge=-24.0, le=24.0)
+
+
 class AskRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     question: str = Field(min_length=3, max_length=1000)
 
     @field_validator("question")
@@ -263,6 +278,26 @@ def telemetry_status():
 @app.get("/telemetry/alerts")
 def telemetry_alerts(limit: int = Query(100, ge=1, le=1000)):
     return list_alerts(limit=limit)
+
+
+@app.post("/scenarios/evaluate")
+def evaluate_scenario(req: ScenarioRequest):
+    deltas = {
+        "delta_vibration_mm_s": req.delta_vibration_mm_s,
+        "delta_temperature_c": req.delta_temperature_c,
+        "delta_load_percent": req.delta_load_percent,
+        "delta_hours_run": req.delta_hours_run,
+    }
+    try:
+        return evaluate_machine_scenario(req.machine_id, deltas)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 @app.post("/ask")
