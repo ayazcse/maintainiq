@@ -10,7 +10,7 @@ Architecture (see docs/genai.md):
 The model is never allowed to invent numbers: the LLM system prompt
 instructs it to answer ONLY using the JSON context block, and the
 deterministic fallback mode (LLM_PROVIDER unset) builds the same six-section
-response directly from the same context dict with an f-string template —
+response directly from the same context dict with an f-string template — 
 so the app works end-to-end, in the same format, with zero API cost and no
 key required. This also means the fallback path is trivially auditable:
 every number in its output traces to one line of Python.
@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -136,12 +137,12 @@ def _fallback_response(route: str, context: dict, question: str) -> str:
             f"(prior window: {context['prior_period_failures']}) — trend is {context['trend']}.\n\n"
             f"EVIDENCE\nDowntime in the recent {context['window_days']}-day window: "
             f"{context['recent_downtime_hours']} hours.\n\n"
-            f"RISK\nA {context['trend']} failure trend " +
-            ("warrants closer monitoring." if context['trend'] == "increasing" else "is not currently a concern.") + "\n\n"
+            f"RISK\nA {context['trend']} failure trend "
+            + ("warrants closer monitoring." if context['trend'] == "increasing" else "is not currently a concern.") + "\n\n"
             f"BUSINESS IMPACT\nSee downtime-by-plant in the business impact report for financial detail.\n\n"
-            f"RECOMMENDED ACTION\n" +
-            ("Review recent maintenance and inspection logs for this plant." if context['trend'] == "increasing"
-             else "Continue standard monitoring cadence.") + "\n\n"
+            f"RECOMMENDED ACTION\n"
+            + ("Review recent maintenance and inspection logs for this plant." if context['trend'] == "increasing"
+               else "Continue standard monitoring cadence.") + "\n\n"
             f"LIMITATIONS\nSynthetic demo dataset; window-over-window comparison on a small sample can be noisy. "
             f"Local fallback mode."
         )
