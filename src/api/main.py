@@ -11,6 +11,7 @@ production pattern used by the Streamlit app. Run the pipeline
 """
 from __future__ import annotations
 
+import json
 import math
 import sys
 from datetime import datetime, timezone
@@ -100,6 +101,7 @@ def _required_artifacts() -> list[Path]:
         PATHS.data_synthetic / "fact_failures.parquet",
         PATHS.data_synthetic / "fact_maintenance.parquet",
         PATHS.data_processed / "anomalies_daily.parquet",
+        PATHS.reports / "drift_report.json",
     ]
 
 
@@ -215,6 +217,18 @@ def failures(machine_id: Optional[str] = None, limit: int = Query(50, ge=1, le=2
     df = df.sort_values("timestamp", ascending=False).head(limit).copy()
     df["timestamp"] = df["timestamp"].astype(str)
     return df.to_dict("records")
+
+
+@app.get("/monitoring/drift")
+def historical_drift_report():
+    """Return retrospective feature-distribution diagnostics, not performance drift."""
+    path = PATHS.reports / "drift_report.json"
+    if not path.is_file():
+        raise HTTPException(
+            status_code=503,
+            detail="drift_report.json not found — run scripts/run_pipeline.py first.",
+        )
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 @app.post("/telemetry/ingest", status_code=202)
