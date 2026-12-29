@@ -50,6 +50,23 @@ jobs:
       - name: Run automated tests
         run: pytest -q
 
+      - name: Build Docker image
+        run: docker build -t maintainiq:ci .
+
+      - name: API container smoke test
+        run: |
+          docker rm -f maintainiq-smoke >/dev/null 2>&1 || true
+          docker run -d --name maintainiq-smoke -e AUTO_RUN_PIPELINE=false -p 8000:8000 maintainiq:ci sh scripts/start_api.sh
+          trap 'docker rm -f maintainiq-smoke >/dev/null 2>&1 || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8000/health; then
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs maintainiq-smoke
+          exit 1
+
       - name: Upload test and generated reports
         if: always()
         uses: actions/upload-artifact@v4
