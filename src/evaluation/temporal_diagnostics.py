@@ -35,7 +35,8 @@ def _rolling_date_windows(
     for block in blocks:
         if len(block) == 0:
             continue
-        windows.append((pd.Timestamp(unique_dates.iloc[initial_train - 1]),
+        train_end_index = int(block[0]) - 1
+        windows.append((pd.Timestamp(unique_dates.iloc[train_end_index]),
                         pd.Timestamp(unique_dates.iloc[int(block[-1])])))
     return windows
 
@@ -55,6 +56,7 @@ def rolling_origin_classification(
     """
     from src.models.failure_prediction import build_feature_matrix, align_columns
 
+    frame = frame.reset_index(drop=True)
     windows = _rolling_date_windows(frame["date"], n_splits, min_train_fraction)
     dates = pd.to_datetime(frame["date"])
     results: list[dict] = []
@@ -123,6 +125,7 @@ def classification_subgroup_metrics(
     min_group_size: int = 30,
 ) -> dict[str, list[dict]]:
     """Report final-holdout discrimination/calibration by operational subgroup."""
+    frame = frame.reset_index(drop=True)
     y_true = np.asarray(y_true, dtype=int)
     y_score = np.asarray(y_score, dtype=float)
     if len(frame) != len(y_true) or len(y_true) != len(y_score):
@@ -164,6 +167,7 @@ def rul_subgroup_metrics(
     min_event_rows: int = 10,
 ) -> dict[str, list[dict]]:
     """Report conditional event-only RUL errors and censoring rates by subgroup."""
+    frame = frame.reset_index(drop=True)
     actual_days = np.asarray(actual_days, dtype=float)
     predicted_days = np.asarray(predicted_days, dtype=float)
     event_observed = np.asarray(event_observed, dtype=bool)
