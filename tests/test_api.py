@@ -84,6 +84,57 @@ class TestAPI:
         r = self.client.get("/failures?limit=5")
         assert r.status_code == 200
 
+    def test_telemetry_ingest_process_and_alerts(self, monkeypatch, tmp_path):
+        from src.ingestion import telemetry
+
+        monkeypatch.setattr(
+            telemetry, "_database_path",
+            lambda db_path=None: tmp_path / "api-telemetry.sqlite3",
+        )
+        machine_id = self.client.get("/machines?limit=1").json()[0]["machine_id"]
+        payload = {
+            "event_id": "api-telemetry-event-001",
+            "machine_id": machine_id,
+            "timestamp": "2025-01-01T00:00:00Z",
+            "readings": {"vibration_mm_s": 8.2, "temperature_c": 91.0},
+        }
+
+        first = self.client.post("/telemetry/ingest", json=payload)
+        replay = self.client.post("/telemetry/ingest", json=payload)
+        assert first.status_code == 202
+        assert first.json()["duplicate"] is False
+        assert replay.status_code == 202
+        assert replay.json()["duplicate"] is True
+
+        processed = self.client.post("/telemetry/process?batch_size=10")
+        assert processed.status_code == 200
+        assert processed.json() == {"processed": 1, "alerts_created": 1}
+        status = self.client.get("/telemetry/status")
+        assert status.json()["pending"] == 0
+        assert status.json()["alerts"] == 1
+        alerts = self.client.get("/telemetry/alerts?limit=10")
+        assert alerts.status_code == 200
+        assert alerts.json()[0]["classification"] == "rule_based_demo_alert"
+
+    def test_telemetry_rejects_unknown_machine(self):
+        response = self.client.post("/telemetry/ingest", json={
+            "event_id": "unknown-machine-event",
+            "machine_id": "M-DOES-NOT-EXIST",
+            "timestamp": "2025-01-01T00:00:00Z",
+            "readings": {"vibration_mm_s": 2.0},
+        })
+        assert response.status_code == 404
+
+    def test_telemetry_rejects_unsupported_sensor(self):
+        machine_id = self.client.get("/machines?limit=1").json()[0]["machine_id"]
+        response = self.client.post("/telemetry/ingest", json={
+            "event_id": "unsupported-sensor-event",
+            "machine_id": machine_id,
+            "timestamp": "2025-01-01T00:00:00Z",
+            "readings": {"unknown_sensor": 2.0},
+        })
+        assert response.status_code == 422
+
     def test_ask_endpoint(self):
         r = self.client.post("/ask", json={"question": "Which machines are most likely to fail?"})
         assert r.status_code == 200
