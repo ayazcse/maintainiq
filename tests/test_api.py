@@ -182,6 +182,13 @@ class TestAPI:
         })
         assert response.status_code == 503
 
+    def test_scenario_economics_endpoint(self):
+        response = self.client.get("/scenarios/economics?limit=1")
+        assert response.status_code == 200
+        row = response.json()[0]
+        assert "break_even_effectiveness" in row
+        assert "net_expected_value_50pct_inr" in row
+
     def test_scenario_endpoint_returns_model_sensitivity(self):
         machine_id = self.client.get("/machines?limit=1").json()[0]["machine_id"]
         response = self.client.post("/scenarios/evaluate", json={
