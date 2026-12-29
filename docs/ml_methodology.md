@@ -49,7 +49,7 @@ best and presenting it as settled, both outcomes are documented. The practical l
 small effective sample of positive events (~1,500-1,700 failures) and a single time-based train/
 test split, the "winning" model among closely-matched candidates is somewhat sensitive to the
 specific split — a real deployment would use repeated time-series cross-validation (multiple
-rolling splits) before committing to one model, which is flagged below as a concrete next step.
+rolling splits) before committing to one model, which motivated the rolling-origin diagnostics now implemented in MaintainIQ 2.0.
 
 **Why PR-AUC (~0.06-0.07) looks low but is meaningful:** with a ~3.1-3.6% base rate, a model with
 zero skill scores PR-AUC roughly equal to that base rate. The best model here is consistently
@@ -121,7 +121,7 @@ These are evaluation procedures, not performance claims. Actual fold and subgrou
 written into the generated model cards only after a successful pipeline run. Results on this
 synthetic simulator do not establish real-world equipment performance.
 
-## Why percentile-based risk tiers, not fixed probability cutoffts
+## Why percentile-based risk tiers, not fixed probability cutoffs
 
 The maintenance decision engine originally used fixed cutoffs (>0.60 = HIGH, etc.) tuned when
 probabilities were still on the pre-calibration ~0.5-average scale. After calibration, true
