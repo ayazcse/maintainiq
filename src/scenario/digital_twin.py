@@ -50,13 +50,20 @@ def apply_scenario_deltas(
     history = machine_history.sort_values("date").copy().reset_index(drop=True)
     last = history.index[-1]
 
-    def adjust(column: str, delta: float, floor: float | None = None) -> None:
+    def adjust(
+        column: str, delta: float, floor: float | None = None,
+        ceiling: float | None = None,
+    ) -> None:
         if delta == 0:
             return
         if column not in history:
             raise ValueError(f"Required scenario feature '{column}' is missing.")
         value = float(history.at[last, column]) + delta
-        history.at[last, column] = max(floor, value) if floor is not None else value
+        if floor is not None:
+            value = max(floor, value)
+        if ceiling is not None:
+            value = min(ceiling, value)
+        history.at[last, column] = value
 
     vibration = normalized.get("delta_vibration_mm_s", 0.0)
     adjust("vibration_mm_s_mean", vibration, 0.0)
@@ -65,7 +72,7 @@ def apply_scenario_deltas(
     adjust("temperature_c_mean", temperature)
     adjust("temperature_c_max", temperature)
     adjust("avg_load_percent", normalized.get("delta_load_percent", 0.0), 0.0)
-    adjust("hours_run", normalized.get("delta_hours_run", 0.0), 0.0)
+    adjust("hours_run", normalized.get("delta_hours_run", 0.0), 0.0, 24.0)
 
     rebuilt = _add_rolling_features(history)
     return rebuilt.tail(1).reset_index(drop=True)
