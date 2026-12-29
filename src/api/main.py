@@ -171,13 +171,13 @@ def _parquet(name: str, directory: Path | None = None) -> pd.DataFrame:
     return pd.read_parquet(path)
 
 
-def _require_telemetry_token(expected_env: str, supplied: str | None) -> None:
+def _require_action_token(expected_env: str, supplied: str | None) -> None:
     expected = os.getenv(expected_env, "")
     production = os.getenv("ENVIRONMENT", "development").strip().lower() == "production"
     if not expected and production:
         raise HTTPException(
             status_code=503,
-            detail=f"{expected_env} must be configured before enabling this telemetry action.",
+            detail=f"{expected_env} must be configured before enabling this protected action.",
         )
     if expected and (not supplied or not secrets.compare_digest(expected, supplied)):
         raise HTTPException(status_code=401, detail="Invalid or missing telemetry token.")
@@ -192,6 +192,8 @@ def _required_artifacts() -> list[Path]:
         PATHS.data_synthetic / "fact_maintenance.parquet",
         PATHS.data_processed / "anomalies_daily.parquet",
         PATHS.reports / "drift_report.json",
+        PATHS.models / "failure_model.pkl",
+        PATHS.models / "rul_model.pkl",
     ]
 
 
@@ -327,7 +329,7 @@ def ingest_telemetry(
     x_telemetry_ingest_token: str | None = Header(default=None),
 ):
     """Accept one idempotent sensor event into the bounded local demo queue."""
-    _require_telemetry_token("TELEMETRY_INGEST_TOKEN", x_telemetry_ingest_token)
+    _require_action_token("TELEMETRY_INGEST_TOKEN", x_telemetry_ingest_token)
     machines = _parquet("dim_machine")
     if not (machines["machine_id"].astype(str) == req.machine_id).any():
         raise HTTPException(status_code=404, detail=f"Machine {req.machine_id} not found.")
@@ -349,7 +351,7 @@ def process_telemetry(
     x_telemetry_admin_token: str | None = Header(default=None),
 ):
     """Consume a bounded batch and create illustrative rule-based alerts."""
-    _require_telemetry_token("TELEMETRY_ADMIN_TOKEN", x_telemetry_admin_token)
+    _require_action_token("TELEMETRY_ADMIN_TOKEN", x_telemetry_admin_token)
     return process_pending_events(batch_size=batch_size)
 
 
@@ -373,7 +375,7 @@ async def upload_manual_document(
     file: UploadFile = File(...),
     x_maintainiq_admin_token: str | None = Header(default=None),
 ):
-    _require_telemetry_token("MAINTAINIQ_ADMIN_TOKEN", x_maintainiq_admin_token)
+    _require_action_token("MAINTAINIQ_ADMIN_TOKEN", x_maintainiq_admin_token)
     filename = file.filename or ""
     content = await file.read(MAX_DOCUMENT_BYTES + 1)
     await file.close()
@@ -409,7 +411,7 @@ def post_work_order(
     req: WorkOrderCreateRequest,
     x_maintainiq_admin_token: str | None = Header(default=None),
 ):
-    _require_telemetry_token("MAINTAINIQ_ADMIN_TOKEN", x_maintainiq_admin_token)
+    _require_action_token("MAINTAINIQ_ADMIN_TOKEN", x_maintainiq_admin_token)
     try:
         return create_work_order(
             machine_id=req.machine_id,
@@ -431,7 +433,7 @@ def create_recommended_work_order(
     req: WorkOrderFromRecommendationRequest,
     x_maintainiq_admin_token: str | None = Header(default=None),
 ):
-    _require_telemetry_token("MAINTAINIQ_ADMIN_TOKEN", x_maintainiq_admin_token)
+    _require_action_token("MAINTAINIQ_ADMIN_TOKEN", x_maintainiq_admin_token)
     recommendations = _csv("maintenance_recommendations.csv")
     row = recommendations[recommendations["machine_id"].astype(str) == machine_id]
     if row.empty:
@@ -458,7 +460,7 @@ def patch_work_order_transition(
     req: WorkOrderTransitionRequest,
     x_maintainiq_admin_token: str | None = Header(default=None),
 ):
-    _require_telemetry_token("MAINTAINIQ_ADMIN_TOKEN", x_maintainiq_admin_token)
+    _require_action_token("MAINTAINIQ_ADMIN_TOKEN", x_maintainiq_admin_token)
     try:
         return transition_work_order(
             work_order_id,
@@ -502,7 +504,11 @@ def evaluate_scenario(req: ScenarioRequest):
 
 
 @app.post("/ask")
-def ask_analyst(req: AskRequest):
+def ask_analyst(
+    req: AskRequest,
+    x_maintainiq_analyst_token: str | None = Header(default=None),
+):
+    _require_action_token("MAINTAINIQ_ANALYST_TOKEN", x_maintainiq_analyst_token)
     result = llm_ask(req.question)
     return {"question": result["question"], "mode": result["mode"], "route": result["route"], "answer": result["answer"]}
 
