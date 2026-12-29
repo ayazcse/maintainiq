@@ -192,6 +192,7 @@ def _required_artifacts() -> list[Path]:
         PATHS.data_synthetic / "fact_maintenance.parquet",
         PATHS.data_processed / "anomalies_daily.parquet",
         PATHS.reports / "drift_report.json",
+        PATHS.reports / "scenario_economics.csv",
         PATHS.models / "failure_model.pkl",
         PATHS.models / "rul_model.pkl",
     ]
@@ -481,6 +482,13 @@ def get_work_order_audit(work_order_id: int):
         return work_order_audit(work_order_id)
     except WorkOrderNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.get("/scenarios/economics")
+def scenario_economics(limit: int = Query(100, ge=1, le=1000)):
+    """Return illustrative intervention-effectiveness sensitivity by machine."""
+    report = _csv("scenario_economics.csv")
+    return report.head(limit).to_dict("records")
 
 
 @app.post("/scenarios/evaluate")
