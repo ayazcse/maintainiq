@@ -1,3 +1,23 @@
+# MaintainIQ 2.0 evaluation status
+
+The classifier training workflow has been changed to use chronological train, calibration,
+and untouched final-test partitions. Feature category levels, median imputation, and scaling
+are fit on training data only. Candidate selection, isotonic calibration, and threshold
+selection use the calibration partition. The final test partition is reserved for the final
+metrics only.
+
+**Important:** the historical classifier and RUL metrics below describe the earlier baseline
+run. They are not the results of the MaintainIQ 2.0 workflow. The 2.0 model card is generated
+at runtime at data/processed/reports/failure_model_card.json after running the complete
+pipeline; do not replace the historical figures with unverified estimates.
+
+The persisted classifier bundle now includes the calibrator, train-only imputation values,
+split boundaries, and selected operating threshold. Fleet health scoring and SHAP probability
+outputs consume the persisted calibrator. A fresh end-to-end pipeline run and CI result are
+still required before declaring this phase validated.
+
+---
+
 # Model Cards
 
 ## 1. Failure Prediction Classifier
