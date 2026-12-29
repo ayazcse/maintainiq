@@ -19,6 +19,9 @@ Status: implementation roadmap. This document distinguishes verified current lim
 
 - [x] Phase 4 initial implementation: bounded what-if adjustments for vibration, temperature, load, and operating hours; rebuild latest rolling sensor features; compare baseline/scenario calibrated failure scores; flag extrapolation beyond training feature ranges; add Streamlit scenario UI. [ ] Validate with fresh trained artifacts and consider a physics-based twin only with defensible equipment equations.
 
+- [x] Phase 5 initial implementation: SQLite work-order register, one-active-order-per-machine guard, validated state transitions, required actor/reason, immutable audit entries, recommendation-to-work-order API, and read-only Streamlit register. [ ] Add technician capacity/skills, inventory, time windows, budget optimisation, and external CMMS integration.
+- [x] Phase 6 initial implementation: bounded PDF/TXT/Markdown ingestion, page-aware chunking, TF-IDF lexical retrieval, cited excerpts, low-score abstention, admin-token-protected uploads, and injection-safe excerpt-only response. [ ] Add semantic embeddings, stronger document extraction evaluation, and optional grounded generation with citation checks.
+
 ## Product direction
 
 MaintainIQ is an industrial predictive-maintenance portfolio platform for a fictional manufacturer. The dataset is synthetic. The goal of 2.0 is to improve model validity, operational realism, observability, and decision traceability—not to add duplicate dashboards.
@@ -30,7 +33,8 @@ MaintainIQ is an industrial predictive-maintenance portfolio platform for a fict
 - Failure classifiers, censor-aware AFT RUL survival modelling, SHAP explainability, risk scoring, business-impact estimates.
 - Bounded local telemetry queue and historical feature-distribution drift diagnostics (initial implementation; not production streaming or live model-performance monitoring).
 - Rule-based recommendations, knapsack scheduling, local deterministic GenAI fallback and optional LLM integration.
-- FastAPI, Streamlit, SQLite default, PostgreSQL schema/support, Power BI export/DAX/Power Query documentation.\n- Interactive what-if scenario page and historical model-monitoring page in Streamlit.
+- FastAPI, Streamlit, SQLite default, PostgreSQL schema/support, Power BI export/DAX/Power Query documentation.
+- Audited simulated work-order lifecycle and local manual retrieval with page citations.\n- Interactive what-if scenario page and historical model-monitoring page in Streamlit.
 - Current failure-model reference metrics are modest (ROC-AUC ~0.66; PR-AUC ~0.07) and must remain honestly reported.
 - RUL model is documented as not beating the naive baseline (-2.1%).
 - The 2.0 classifier uses a dedicated calibration partition and untouched final test; calibration and subgroup outputs still require a successful full-pipeline run.
