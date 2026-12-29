@@ -15,6 +15,23 @@ class TestAPI:
         assert r.status_code == 200
         assert r.json()["status"] == "ok"
 
+    def test_readiness(self):
+        r = self.client.get("/ready")
+        assert r.status_code == 200
+        assert r.json()["status"] == "ready"
+
+    def test_machine_limit_must_be_positive(self):
+        r = self.client.get("/machines?limit=0")
+        assert r.status_code == 422
+
+    def test_ask_rejects_blank_question(self):
+        r = self.client.post("/ask", json={"question": "   "})
+        assert r.status_code == 422
+
+    def test_ask_rejects_oversized_question(self):
+        r = self.client.post("/ask", json={"question": "x" * 1001})
+        assert r.status_code == 422
+
     def test_kpis(self):
         r = self.client.get("/kpis")
         assert r.status_code == 200
