@@ -40,6 +40,9 @@ from xgboost import XGBClassifier
 sys.path.append(str(Path(__file__).resolve().parents[2]))
 from config.settings import PATHS, SIM  # noqa: E402
 from src.utils.logging_setup import get_logger  # noqa: E402
+from src.evaluation.temporal_diagnostics import (  # noqa: E402
+    rolling_origin_classification, classification_subgroup_metrics,
+)
 
 log = get_logger("models.failure_prediction")
 
@@ -255,6 +258,19 @@ def main() -> None:
     test_metrics["raw_test_pr_auc"] = round(float(average_precision_score(y_test, raw_test)), 4)
     test_metrics["raw_test_roc_auc"] = round(float(roc_auc_score(y_test, raw_test)), 4)
 
+    # Stability diagnostics use only the development period (train + calibration).
+    # The final test remains reserved for the single final report below.
+    development = pd.concat([train, calibration], ignore_index=True)
+    rolling_origin_results = rolling_origin_classification(
+        development, best_model, LABEL_COL, n_splits=3,
+        min_train_fraction=0.50, scale=best_scaler is not None,
+    )
+    subgroup_results = classification_subgroup_metrics(
+        test.reset_index(drop=True), y_test, calibrated_test,
+        group_columns=("plant_id", "machine_type_id", "criticality"),
+        min_group_size=30,
+    )
+
     print("\n=== Model selection (calibration partition only) ===")
     print(json.dumps(calibration_results, indent=2))
     print(f"Selected model: {best_name}")
@@ -301,6 +317,8 @@ def main() -> None:
         "threshold_selection_partition": "calibration",
         "recommended_threshold": threshold_rec,
         "untouched_test_metrics": test_metrics,
+        "rolling_origin_development_diagnostics": rolling_origin_results,
+        "final_test_subgroup_diagnostics": subgroup_results,
         "leakage_columns_excluded": sorted(LEAKAGE_COLS),
         "preprocessing_fit_partition": "train_only",
     }
