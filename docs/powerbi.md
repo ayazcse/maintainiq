@@ -81,3 +81,12 @@ guide does not reference any field that isn't genuinely present. If a number loo
 import, re-run `python -m src.recommendations.decision_engine` and
 `python -m src.optimization.scheduler` to regenerate the underlying reports, then refresh in
 Power BI (Home > Refresh).
+
+
+## MaintainIQ 2.0 scenario economics export
+
+The pipeline also creates `data/processed/reports/scenario_economics.csv`. It reports per-machine
+expected exposure without intervention, preventive intervention cost, break-even assumed
+effectiveness, and net expected value at hypothetical 25%, 50%, and 75% effectiveness levels.
+These are sensitivity scenarios over synthetic model estimates, not observed savings. Import
+this CSV as a separate scenario table; do not aggregate it as realized financial performance.
