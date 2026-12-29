@@ -22,6 +22,8 @@ Status: implementation roadmap. This document distinguishes verified current lim
 - [x] Phase 5 initial implementation: SQLite work-order register, one-active-order-per-machine guard, validated state transitions, required actor/reason, immutable audit entries, recommendation-to-work-order API, and read-only Streamlit register. [ ] Add technician capacity/skills, inventory, time windows, budget optimisation, and external CMMS integration.
 - [x] Phase 6 initial implementation: bounded PDF/TXT/Markdown ingestion, page-aware chunking, TF-IDF lexical retrieval, cited excerpts, low-score abstention, admin-token-protected uploads, and injection-safe excerpt-only response. [ ] Add semantic embeddings, stronger document extraction evaluation, and optional grounded generation with citation checks.
 
+- [x] Phase 7 initial implementation: reproducible per-machine intervention-effectiveness sensitivity report (25/50/75% hypothetical reduction), break-even effectiveness, API endpoint, and scenario UI integration. [ ] Validate KPI reconciliation against Power BI/SQL exports and author/refresh a genuine PBIX in Power BI Desktop if available.
+
 ## Product direction
 
 MaintainIQ is an industrial predictive-maintenance portfolio platform for a fictional manufacturer. The dataset is synthetic. The goal of 2.0 is to improve model validity, operational realism, observability, and decision traceability—not to add duplicate dashboards.
