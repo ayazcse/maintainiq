@@ -71,7 +71,8 @@ jobs:
         with:
           name: maintainiq-ci-reports
           path: |
-            reports/
+            data/processed/reports/
+            data/processed/models/
             logs/
           if-no-files-found: ignore
           retention-days: 14
