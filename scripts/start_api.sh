@@ -22,6 +22,7 @@ required = [
     PATHS.data_synthetic / "fact_maintenance.parquet",
     PATHS.data_processed / "anomalies_daily.parquet",
     PATHS.reports / "drift_report.json",
+    PATHS.reports / "scenario_economics.csv",
     PATHS.models / "failure_model.pkl",
     PATHS.models / "rul_model.pkl",
 ]
