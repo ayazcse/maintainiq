@@ -11,7 +11,9 @@ production pattern used by the Streamlit app. Run the pipeline
 """
 from __future__ import annotations
 
+import math
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -22,6 +24,10 @@ from pydantic import BaseModel, Field, field_validator
 sys.path.append(str(Path(__file__).resolve().parents[2]))
 from config.settings import PATHS  # noqa: E402
 from src.llm.analyst import ask as llm_ask  # noqa: E402
+from src.ingestion.telemetry import (  # noqa: E402
+    ALLOWED_SENSORS, IdempotencyConflictError, QueueFullError,
+    enqueue_event, list_alerts, process_pending_events, queue_status,
+)
 from src.utils.logging_setup import get_logger  # noqa: E402
 
 log = get_logger("api.main")
@@ -37,6 +43,30 @@ def _csv(name: str) -> pd.DataFrame:
     if not path.exists():
         raise HTTPException(status_code=503, detail=f"{name} not found — run the pipeline first (scripts/run_pipeline.py).")
     return pd.read_csv(path)
+
+
+class TelemetryIngestRequest(BaseModel):
+    event_id: str = Field(min_length=1, max_length=128)
+    machine_id: str = Field(min_length=1, max_length=64)
+    timestamp: datetime
+    readings: dict[str, float] = Field(min_length=1, max_length=6)
+
+    @field_validator("timestamp")
+    @classmethod
+    def timestamp_is_utc_aware(cls, value: datetime) -> datetime:
+        return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+
+    @field_validator("readings")
+    @classmethod
+    def validate_readings(cls, value: dict[str, float]) -> dict[str, float]:
+        if not value:
+            raise ValueError("at least one sensor reading is required")
+        unknown = set(value) - ALLOWED_SENSORS
+        if unknown:
+            raise ValueError(f"unsupported sensor fields: {', '.join(sorted(unknown))}")
+        if any(not math.isfinite(number) for number in value.values()):
+            raise ValueError("sensor values must be finite numbers")
+        return value
 
 
 class AskRequest(BaseModel):
@@ -185,6 +215,40 @@ def failures(machine_id: Optional[str] = None, limit: int = Query(50, ge=1, le=2
     df = df.sort_values("timestamp", ascending=False).head(limit).copy()
     df["timestamp"] = df["timestamp"].astype(str)
     return df.to_dict("records")
+
+
+@app.post("/telemetry/ingest", status_code=202)
+def ingest_telemetry(req: TelemetryIngestRequest):
+    """Accept one idempotent sensor event into the bounded local demo queue."""
+    machines = _parquet("dim_machine")
+    if not (machines["machine_id"].astype(str) == req.machine_id).any():
+        raise HTTPException(status_code=404, detail=f"Machine {req.machine_id} not found.")
+    event = req.model_dump()
+    try:
+        result = enqueue_event(event)
+    except QueueFullError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
+    except IdempotencyConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return result
+
+
+@app.post("/telemetry/process")
+def process_telemetry(batch_size: int = Query(100, ge=1, le=1000)):
+    """Consume a bounded batch and create illustrative rule-based alerts."""
+    return process_pending_events(batch_size=batch_size)
+
+
+@app.get("/telemetry/status")
+def telemetry_status():
+    return queue_status()
+
+
+@app.get("/telemetry/alerts")
+def telemetry_alerts(limit: int = Query(100, ge=1, le=1000)):
+    return list_alerts(limit=limit)
 
 
 @app.post("/ask")
