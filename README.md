@@ -32,7 +32,7 @@ Model Card and [`docs/ml_methodology.md`](docs/ml_methodology.md) for two exampl
 | EDA / statistics | Real hypothesis tests, confidence intervals, SPC control limits | `src/statistics/` |
 | Anomaly detection | Rolling z-score/IQR + Isolation Forest | `src/anomaly_detection/` |
 | Failure prediction | Logistic Regression / Random Forest / XGBoost, time-aware split | `src/models/` |
-| RUL estimation | Remaining Useful Life regression (with an honest negative finding) | `src/forecasting/` |
+| RUL estimation | Censor-aware XGBoost AFT survival model with chronological validation | `src/forecasting/` |
 | Explainability | SHAP — global + per-machine | `src/explainability/` |
 | Risk engine | 0-100 health score + root cause narratives | `src/risk_engine/` |
 | Business impact | Failure risk → ₹ financial exposure | `src/risk_engine/business_impact.py` |
@@ -41,7 +41,7 @@ Model Card and [`docs/ml_methodology.md`](docs/ml_methodology.md) for two exampl
 | GenAI analyst | Grounded Q&A, local fallback + optional real LLM | `src/llm/` |
 | API | FastAPI, 10 endpoints | `src/api/` |
 | App | Streamlit, 6 pages | `app/` |
-| Tests | 56 pytest tests, all passing | `tests/` |
+| Tests | Automated pytest suite with GitHub Actions verification | `tests/` |
 | Power BI | Star-schema exports + DAX + Power Query + page spec | `dashboard/` |
 
 ## Quickstart (Windows 11, PowerShell)
@@ -50,7 +50,7 @@ Model Card and [`docs/ml_methodology.md`](docs/ml_methodology.md) for two exampl
 # 1. Extract the zip, then from the MaintainIQ folder:
 python -m venv venv
 .\venv\Scripts\Activate.ps1
-pip install -r requirements.txt --break-system-packages
+pip install -r requirements.txt
 
 # 2. Copy environment config
 copy .env.example .env
@@ -116,7 +116,7 @@ MaintainIQ/
 ├── app/                    # Streamlit (Home.py + pages/)
 ├── dashboard/               # Power BI exports, DAX, Power Query
 ├── tests/                  # pytest (56 tests)
-├── scripts/                # PowerShell + Python orchestration
+├── scripts/                # PowerShell + Python orchestration + Render API entrypoint
 └── docs/                   # architecture, methodology, business logic, interview prep, etc.
 ```
 
