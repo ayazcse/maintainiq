@@ -33,6 +33,15 @@ def test_manual_ingestion_and_cited_retrieval(tmp_path):
     assert "500 operating hours" in answer["results"][0]["excerpt"]
 
 
+def test_manual_upload_normalizes_windows_path_names(tmp_path):
+    result = ingest_document(
+        r"C:\\private\\manuals\\pump.txt",
+        b"Pump maintenance and lubrication instructions.",
+        index_path=tmp_path / "manual_index.json",
+    )
+    assert result["source_name"] == "pump.txt"
+
+
 def test_manual_retrieval_abstains_on_unrelated_question(tmp_path):
     index = tmp_path / "manual_index.json"
     ingest_document(
