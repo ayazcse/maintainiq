@@ -1,3 +1,23 @@
+# MaintainIQ 2.0 evaluation status
+
+The classifier training workflow has been changed to use chronological train, calibration,
+and untouched final-test partitions. Feature category levels, median imputation, and scaling
+are fit on training data only. Candidate selection, isotonic calibration, and threshold
+selection use the calibration partition. The final test partition is reserved for the final
+metrics only.
+
+**Important:** the historical classifier and RUL metrics below describe the earlier baseline
+run. They are not the results of the MaintainIQ 2.0 workflow. The 2.0 model card is generated
+at runtime at data/processed/reports/failure_model_card.json after running the complete
+pipeline; do not replace the historical figures with unverified estimates.
+
+The persisted classifier bundle now includes the calibrator, train-only imputation values,
+split boundaries, and selected operating threshold. Fleet health scoring and SHAP probability
+outputs consume the persisted calibrator. A fresh end-to-end pipeline run and CI result are
+still required before declaring this phase validated.
+
+---
+
 # Model Cards
 
 ## 1. Failure Prediction Classifier
@@ -48,17 +68,18 @@ dominate, directly validating the wear-driven simulation design (`docs/data_gene
 `vibration_mm_s_mean_roll21d` (0.047), `vibration_mm_s_mean_roll7d` (0.046),
 `vibration_mm_s_mean_drift_3v21` (0.031) — six of the top eight features are vibration-derived.
 
-**Probability calibration:** Raw `predict_proba()` output is NOT calibrated (class-weighting
-shifts it) — see `docs/ml_methodology.md`. Business-facing probabilities (health score, GenAI
-analyst) apply a post-hoc isotonic recalibration fit on the held-out test split.
+**Probability calibration (MaintainIQ 2.0):** Raw `predict_proba()` output is not assumed
+calibrated. The persisted isotonic calibrator is fitted on the dedicated chronological
+calibration partition; the trailing final-test partition is reserved for one-time evaluation.
+Health-score and SHAP probability outputs consume the persisted calibrator.
 
 **Known limitations:**
 - PR-AUC is low in absolute terms (expected at this base rate — see interpretation in
   `docs/ml_methodology.md`).
-- Results are sensitive to the random seed and exact train/test split: an earlier run on a
-  different regeneration of the same simulator had Logistic Regression winning instead of
-  Random Forest, with similar overall ROC-AUC (~0.65-0.66) in both cases. This is reported
-  directly rather than treated as a settled result — see `docs/ml_methodology.md`.
+- The metrics in the table above are historical results from the earlier two-way split, not a
+  MaintainIQ 2.0 result. The new pipeline records expanding-window fold metrics and final-test
+  subgroup diagnostics in the generated model card; those results must be reviewed after a
+  successful run before making a model-selection claim.
 - By design (see `docs/data_generation.md`), a fraction of ground-truth failures are
   wear-independent, which caps the achievable recall/precision for any model on this dataset —
   this is a property of the (documented) data-generating process, not just this model.
@@ -67,42 +88,40 @@ analyst) apply a post-hoc isotonic recalibration fit on the held-out test split.
 
 ---
 
-## 2. Remaining Useful Life (RUL) Regressor
+## 2. Remaining Useful Life (RUL) — MaintainIQ 2.0
 
-**Objective:** Estimate days remaining until the next failure, capped at 60 days.
+**Objective:** Estimate capped time to next failure (maximum 60 days) using survival modelling.
 
-**Ground truth caveat:** `days_to_next_failure` comes directly from the simulator's internal
-failure timestamps — it is a simulation label, not a real-world validated measurement. Treated
-throughout as illustrative, never as a validated forecast.
+**Ground truth caveat:** Failure timestamps come from the synthetic simulator. They are not
+real-world observed equipment outcomes.
 
-**Training data:** Right-censored — only rows with a *known* future failure within the 60-day
-cap are used for training/evaluation (57,463 of 219,300 total rows); rows with no failure within
-the horizon are excluded rather than assigned a fabricated exact RUL value.
+**Target construction:**
+- Failure observed within 60 days: event, with exact lower and upper time bounds.
+- Failure beyond 60 days: right-censored at the smaller of 60 days and the available follow-up.
+- No future failure in the observation window: right-censored at the available follow-up,
+  capped at 60 days.
+- No follow-up: excluded.
 
-**Model:** XGBoost regression, same leakage-safe feature set as the classifier (minus the label
-itself), same time-aware split.
+**Model:** XGBoost Accelerated Failure Time (AFT), normal log-time distribution. Censored rows
+contribute through lower/upper survival bounds rather than being dropped.
 
-**Metrics (test set, uncensored rows only):**
+**Evaluation protocol:** chronological 70% train / 15% validation / 15% untouched final test,
+partitioned by unique calendar dates. Preprocessing is fit on train only; early stopping uses
+validation only.
 
-| Metric | Value |
-|---|---|
-| MAE | 15.13 days |
-| RMSE | 17.54 days |
-| Naive baseline (predict training mean) MAE | 14.83 days |
-| **Result vs. baseline** | **Model does NOT beat the naive baseline (-2.1%)** |
+**Metrics generated on each run** in `data/processed/reports/rul_model_card.json`:
+- Event-only MAE/RMSE, conditional on a failure being observed within the capped horizon.
+- Training-event-median baseline MAE on the exact same final-test event rows.
+- Harrell concordance index on a deterministic sample of up to 5,000 final-test rows.
+- Event/censor counts and exact temporal split boundaries.
 
-**Honest finding (verbatim from `rul_model_card.json`):** *"The learned model does NOT beat a
-naive 'predict the training mean' baseline on this dataset. This is reported rather than hidden:
-because a meaningful share of simulated failures are wear-independent (random hazard, by design),
-the exact day-count-to-failure is only weakly learnable from sensor drift, even though the binary
-7-day failure classifier (ROC-AUC ~0.66) does show real skill. Practical takeaway: treat the
-binary risk classifier and the 0-100 health score as the primary decision signals; use this RUL
-estimate as a rough, low-confidence planning aid only, not a precise countdown."*
+**Status:** The old ordinary-regression result (15.13-day MAE vs 14.83-day naive baseline) is
+historical only. The AFT model and subgroup reporting have been implemented but have not yet
+been run end-to-end in this environment. Do not claim improvement until fresh metrics and tests
+are verified.
 
-**Reported uncertainty:** ± MAE (15.7 days) as a simple, honest error band — not a fabricated
-confidence interval from a model that doesn't produce one natively.
-
----
+**Limitations:** Synthetic data only; event-only MAE does not describe error for censored
+machines; sampled concordance is a ranking metric, not an individual prediction interval.
 
 ## Data leakage checklist (both models)
 

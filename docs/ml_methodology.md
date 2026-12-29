@@ -21,12 +21,12 @@ Two categories of leakage were explicitly designed against, not just avoided inc
   `n_failures_to_date`, `machine_age_days`, `days_since_last_maintenance`.)
 - Raw `date` / `installation_date` — `machine_age_days` is the derived, appropriate feature.
 
-**2. Split leakage.** The train/test split is **by calendar date** (first 80% of days → train,
-last 20% → test), not a random row split. This matters more than it sounds: a machine's rolling
-21-day sensor average on day *t* is highly correlated with its value on day *t+1*. A random
-split would place near-duplicate rows from the same local time window in both train and test,
-inflating every metric. The temporal split means the test set represents genuinely unseen future
-behavior, including machines' full history evolving in ways the model never saw during training.
+**2. Split leakage.** The MaintainIQ 2.0 classifier uses a **three-way chronological split**
+(train / calibration / untouched test), with all rows from a calendar date kept together. The
+training partition fits preprocessing and candidate models; the calibration partition selects
+the candidate, fits probability calibration, and selects the operating threshold; the final
+trailing test partition is used only once for final reporting. A random row split would place
+near-duplicate rolling-window observations in multiple partitions and inflate metrics.
 
 ## Model comparison (reference run)
 
@@ -49,7 +49,7 @@ best and presenting it as settled, both outcomes are documented. The practical l
 small effective sample of positive events (~1,500-1,700 failures) and a single time-based train/
 test split, the "winning" model among closely-matched candidates is somewhat sensitive to the
 specific split — a real deployment would use repeated time-series cross-validation (multiple
-rolling splits) before committing to one model, which is flagged below as a concrete next step.
+rolling splits) before committing to one model, which motivated the rolling-origin diagnostics now implemented in MaintainIQ 2.0.
 
 **Why PR-AUC (~0.06-0.07) looks low but is meaningful:** with a ~3.1-3.6% base rate, a model with
 zero skill scores PR-AUC roughly equal to that base rate. The best model here is consistently
@@ -73,19 +73,55 @@ highest-precision threshold that still achieves **at least 70% recall**, and rep
 alongside the achieved precision at that point (see `failure_model_card.json`,
 `recommended_threshold`).
 
-## Probability calibration (a bug I found and fixed)
+## Probability calibration and untouched evaluation (MaintainIQ 2.0)
 
-`class_weight="balanced"` improves recall at a low base rate, but it also shifts
-`predict_proba()` away from true calibrated probabilities — average predicted probability came
-out ~0.51 across the whole fleet snapshot, which would make every machine look "at risk" in the
-health score. **Fix:** a one-way isotonic regression (`sklearn.isotonic.IsotonicRegression`) is
-fit mapping raw model score → empirical failure frequency on the model's own time-held-out test
-split, and applied before the probability is used anywhere business-facing (health score, GenAI
-analyst, recommendation engine) — see `src/risk_engine/health_score.py`. In a production system
-this calibration set should be a dedicated third split, not double-used with evaluation; that
-simplification is called out explicitly in the code.
+The original implementation fitted isotonic calibration on the same trailing time holdout
+used to report classifier metrics. That made the reported test metrics optimistic and was not
+an acceptable final evaluation protocol.
 
-## Why percentile-based risk tiers, not fixed probability cutoffts
+MaintainIQ 2.0 now uses three strictly chronological partitions:
+
+1. **Train (first 70% of unique dates):** fit feature category levels, median imputation,
+   scaling, and candidate classifiers. Preprocessing statistics are persisted with the model.
+2. **Calibration (next 15% of unique dates):** compare candidate models by PR-AUC, fit the
+   selected model's isotonic calibrator, and choose the probability threshold for the stated
+   recall target.
+3. **Final test (last 15% of unique dates):** evaluate the selected and calibrated model once.
+   It is not used for model selection, calibration, preprocessing, or threshold tuning.
+
+The persisted model artifact contains the calibrator, training-only imputation values, split
+boundaries, and selected threshold. Fleet health scoring and SHAP inference load this same
+artifact instead of refitting calibration during prediction.
+
+The updated run writes final-test PR-AUC/ROC-AUC, thresholded precision/recall/F1, confusion
+counts, and Brier score to failure_model_card.json. Historical figures in earlier sections
+are from the previous two-way evaluation and are retained only as historical reference; they
+must not be presented as MaintainIQ 2.0 results. The new metrics are not asserted until the
+pipeline has been rerun and the generated model card inspected.
+
+## Rolling-origin stability and subgroup diagnostics (MaintainIQ 2.0)
+
+The classifier pipeline now runs three expanding-window folds over the development period
+(train plus calibration only). Each fold refits category levels, median imputation, optional
+scaling, and a fresh estimator using that fold's training window; validation is always later
+than training. Fold reports include PR-AUC, ROC-AUC, raw (uncalibrated) Brier score, positive rate, row counts,
+and date boundaries. The untouched final test is not used to choose a model or tune thresholds.
+
+The final classifier test report also includes plant, machine-type, and criticality subgroup
+metrics (sample count, positive count/rate, PR-AUC where positives exist, ROC-AUC only where
+both classes exist, and Brier score). Small groups are omitted below the configured minimum
+sample size; single-class groups explicitly report that ROC-AUC is unavailable rather than
+manufacturing a value.
+
+The RUL final-test report includes equipment subgroup counts, event/censor counts, event rate,
+and conditional event-only MAE/RMSE/mean error. These error metrics apply only to rows with an
+observed event; censored rows are not treated as exact failure times.
+
+These are evaluation procedures, not performance claims. Actual fold and subgroup results are
+written into the generated model cards only after a successful pipeline run. Results on this
+synthetic simulator do not establish real-world equipment performance.
+
+## Why percentile-based risk tiers, not fixed probability cutoffs
 
 The maintenance decision engine originally used fixed cutoffs (>0.60 = HIGH, etc.) tuned when
 probabilities were still on the pre-calibration ~0.5-average scale. After calibration, true
@@ -96,23 +132,39 @@ The fix: risk tiers are defined **relative to the current fleet's probability di
 fleet's overall risk level drifts over time — a deliberate design choice, not a workaround (see
 `src/recommendations/decision_engine.py` docstring for the full rationale).
 
-## RUL: an honest negative result
+## RUL: censor-aware survival modelling (MaintainIQ 2.0)
 
-The Remaining Useful Life regressor (`src/forecasting/rul_estimation.py`, XGBoost on
-`days_to_next_failure`, capped at 60 days, trained only on rows with a known future failure
-within that horizon) achieves **MAE 15.13 days vs. a naive "predict the training mean" baseline
-of 14.83 days — i.e., it does not beat the naive baseline (-2.1%).** This is reported directly in the
-model card rather than hidden or re-tuned until it looks better. The likely reason: a meaningful
-share of simulated failures are wear-independent by design (`docs/data_generation.md`), so the
-*exact day count* to failure is only weakly learnable even where the *binary* 7-day risk
-classifier shows real skill. Practical takeaway, stated in the model card itself: treat the
-binary classifier and the 0-100 health score as the primary decision signals; treat RUL as a
-low-confidence planning aid only.
+The previous RUL regressor trained only on rows with a known failure within 60 days. That
+created a selected sample: machines without a failure observed during the simulator window
+were dropped, even though those rows still contain useful right-censored survival information.
+The old result (MAE 15.13 days versus a 14.83-day training-mean baseline) remains a historical
+baseline and is not a MaintainIQ 2.0 performance claim.
+
+The 2.0 implementation changes the target and model:
+
+- An observed failure within 60 days is an event with equal lower/upper survival bounds.
+- A failure beyond 60 days is right-censored at 60 days, not incorrectly recorded as an exact
+  60-day failure.
+- A row with no observed future failure is right-censored at the smaller of its remaining
+  observation window and 60 days.
+- Rows with no follow-up are excluded because they provide no survival exposure.
+- XGBoost's Accelerated Failure Time (AFT) objective trains on both observed and censored rows.
+- The split is chronological by unique dates: 70% train, 15% validation/early stopping, and
+  15% untouched final test. Feature preprocessing is fitted on train only.
+
+Evaluation reports event-only MAE/RMSE (conditional on an event being observed within the
+horizon), a train-event-median baseline on the same final-test event subset, and Harrell's
+concordance index on a deterministic sample of up to 5,000 final-test rows. C-index measures
+ranking under censoring; it does not establish accurate individual countdowns. The model card
+also records event/censor counts, split boundaries, and the synthetic-ground-truth caveat.
+
+No claim that AFT beats the old baseline is made until the full pipeline is rerun and the
+generated model card is reviewed. Synthetic telemetry and failure timestamps are not evidence
+of real factory performance.
 
 ## What I would change in production
 
-- Three-way split (train/calibration/test) instead of reusing the test set for isotonic
-  calibration.
+- Continue expanding-window evaluation across new time periods and monitor whether fold and subgroup performance remains stable.
 - Try monotonic constraints on the gradient boosting models for sensor-drift features (vibration
   should never *decrease* modeled risk, for example) — would likely close the gap with logistic
   regression while keeping the interpretability benefit of monotonicity.

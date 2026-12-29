@@ -13,9 +13,9 @@ tool a plant manager could actually use.
 
 This is a portfolio project. The dataset is synthetic but built from a physically-motivated
 simulation (a hidden "wear" state drives sensor drift, maintenance resets, and failure hazard —
-see [`docs/data_generation.md`](docs/data_generation.md)), and every number in this README, the
-app, and the docs comes from actually running the pipeline in this repository — nothing is
-invented. Where a result is weak or a model underperforms, that's reported too (see the
+see [`docs/data_generation.md`](docs/data_generation.md)), and all reported model/data metrics and sample figures come from running the pipeline in this
+repository. UI counts and implementation metadata describe the checked-in application, not
+model results. Where a result is weak or a model underperforms, that's reported too (see the
 Model Card and [`docs/ml_methodology.md`](docs/ml_methodology.md) for two examples).
 
 ---
@@ -32,16 +32,20 @@ Model Card and [`docs/ml_methodology.md`](docs/ml_methodology.md) for two exampl
 | EDA / statistics | Real hypothesis tests, confidence intervals, SPC control limits | `src/statistics/` |
 | Anomaly detection | Rolling z-score/IQR + Isolation Forest | `src/anomaly_detection/` |
 | Failure prediction | Logistic Regression / Random Forest / XGBoost, time-aware split | `src/models/` |
-| RUL estimation | Remaining Useful Life regression (with an honest negative finding) | `src/forecasting/` |
+| RUL estimation | Censor-aware XGBoost AFT survival model with chronological validation | `src/forecasting/` |
 | Explainability | SHAP — global + per-machine | `src/explainability/` |
 | Risk engine | 0-100 health score + root cause narratives | `src/risk_engine/` |
 | Business impact | Failure risk → ₹ financial exposure | `src/risk_engine/business_impact.py` |
 | Decision engine | Rule-based priority queue | `src/recommendations/` |
 | Optimizer | Knapsack-based capacity-constrained scheduling | `src/optimization/` |
+| Monitoring | PSI/KS feature-distribution shift and missingness report (historical, synthetic) | `src/monitoring/` |
+| Scenario analysis | Bounded what-if model scoring, extrapolation warnings, and intervention economics sensitivity | `src/scenario/` |
+| Work orders | Audited maintenance state machine with guarded transitions | `src/operations/` |
+| Manual retrieval | PDF/TXT/Markdown ingestion, TF-IDF retrieval, page citations, abstention | `src/llm/manual_library.py` |
 | GenAI analyst | Grounded Q&A, local fallback + optional real LLM | `src/llm/` |
-| API | FastAPI, 10 endpoints | `src/api/` |
-| App | Streamlit, 6 pages | `app/` |
-| Tests | 56 pytest tests, all passing | `tests/` |
+| API | FastAPI, readiness, telemetry, scenarios, work orders, manuals, drift, analyst | `src/api/` |
+| App | Streamlit, 10 pages including scenarios, monitoring, work orders, and manuals | `app/` |
+| Tests | Automated pytest suite covering ML validation, APIs, telemetry, work orders, scenarios, and manual retrieval | `tests/` |
 | Power BI | Star-schema exports + DAX + Power Query + page spec | `dashboard/` |
 
 ## Quickstart (Windows 11, PowerShell)
@@ -50,13 +54,13 @@ Model Card and [`docs/ml_methodology.md`](docs/ml_methodology.md) for two exampl
 # 1. Extract the zip, then from the MaintainIQ folder:
 python -m venv venv
 .\venv\Scripts\Activate.ps1
-pip install -r requirements.txt --break-system-packages
+pip install -r requirements.txt
 
 # 2. Copy environment config
 copy .env.example .env
 
 # 3. Run the full pipeline (generates data, validates, loads DB, engineers
-#    features, trains models, computes risk/business outputs) — about 5-8 minutes.
+#    features, trains models, computes risk/business outputs) — runtime depends on CPU and machine count.
 python scripts\run_pipeline.py
 
 # 4. Launch the app
@@ -79,13 +83,12 @@ run them one at a time.
   zero-setup local default (`DB_ENGINE=sqlite` in `.env`).
 - **Every SQL query in `sql/analytics/business_queries.sql` was executed against live PostgreSQL**
   and returns real results — see `docs/sql_analytics.md` for sample output.
-- **ML metrics are unmassaged.** The failure classifier gets ROC-AUC ~0.66 — a real, moderate
-  lift over chance, not a suspiciously perfect number. The RUL regressor is reported as
-  *not* beating a naive baseline, with an explanation of why. See `docs/model_card.md`.
+- **ML metrics are unmassaged.** The earlier classifier reference run achieved ROC-AUC ~0.66; it is historical, not a new 2.0 result. The old RUL regressor did not beat its naive baseline. MaintainIQ 2.0 now uses chronological calibration and censor-aware AFT survival modelling; its fresh results must be read from generated model cards after a successful full pipeline run. See `docs/model_card.md`.
 - **No live `.pbix` file is included** — Power BI Desktop can't be authored programmatically in
   this environment. Instead: clean CSV exports, the DAX measures, Power Query steps, and an
   exact page-by-page import guide are provided (`docs/powerbi.md`), so recreating the dashboard
   is copy-paste work, not guesswork.
+- **The telemetry demo uses a bounded local SQLite queue with idempotent event IDs and deterministic threshold alerts; it is not a distributed production broker and local data is ephemeral on Render without a persistent disk.**
 - **The GenAI analyst runs with zero API cost by default** (`LLM_PROVIDER` unset in `.env`) using
   a deterministic template that reads the same structured context a real LLM call would get.
   Set `LLM_PROVIDER`/`LLM_API_KEY` to route through Anthropic or OpenAI instead.
@@ -101,7 +104,10 @@ MaintainIQ/
 ├── src/
 │   ├── data_generation/    # simulator (domain.py, simulate.py, engine.py)
 │   ├── validation/         # data quality engine
-│   ├── ingestion/          # warehouse loader (SQLite/Postgres via SQLAlchemy)
+│   ├── ingestion/          # warehouse loader + bounded telemetry queue + simulator
+│   ├── monitoring/         # PSI/KS feature distribution diagnostics
+│   ├── scenario/           # bounded what-if scoring
+│   ├── operations/         # audited work-order state machine
 │   ├── feature_engineering/
 │   ├── statistics/         # EDA + hypothesis tests
 │   ├── anomaly_detection/
@@ -115,8 +121,8 @@ MaintainIQ/
 │   └── api/                # FastAPI
 ├── app/                    # Streamlit (Home.py + pages/)
 ├── dashboard/               # Power BI exports, DAX, Power Query
-├── tests/                  # pytest (56 tests)
-├── scripts/                # PowerShell + Python orchestration
+├── tests/                  # pytest suite
+├── scripts/                # PowerShell + Python orchestration + Render API entrypoint
 └── docs/                   # architecture, methodology, business logic, interview prep, etc.
 ```
 

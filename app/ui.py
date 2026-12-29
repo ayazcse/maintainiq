@@ -8,6 +8,10 @@ PAGES = [
     ("Failure analysis", "pages/3_Failure_Analysis.py", ":material/troubleshoot:"),
     ("Maintenance planning", "pages/4_Maintenance_Planning.py", ":material/calendar_month:"),
     ("AI analyst", "pages/5_AI_Analyst.py", ":material/psychology:"),
+    ("Digital twin", "pages/6_Digital_Twin.py", ":material/science:"),
+    ("Model monitoring", "pages/7_Model_Monitoring.py", ":material/query_stats:"),
+    ("Work orders", "pages/8_Work_Order_Management.py", ":material/build:"),
+    ("Maintenance manuals", "pages/9_Maintenance_Manuals.py", ":material/library_books:"),
 ]
 pio.templates["maintainiq_dark"] = pio.templates["plotly_dark"]
 pio.templates["maintainiq_dark"].layout.update(

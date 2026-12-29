@@ -31,4 +31,20 @@ def load_parquet(name: str, source: str = "synthetic") -> pd.DataFrame:
 
 
 def pipeline_ready() -> bool:
-    return (PATHS.reports / "maintenance_recommendations.csv").exists()
+    """Return true only when the complete 2.0 app artifact set is present."""
+    required = [
+        PATHS.data_synthetic / "dim_machine.parquet",
+        PATHS.data_synthetic / "fact_failures.parquet",
+        PATHS.data_processed / "features_daily.parquet",
+        PATHS.data_processed / "anomalies_daily.parquet",
+        PATHS.models / "failure_model.pkl",
+        PATHS.models / "rul_model.pkl",
+        PATHS.reports / "business_impact.csv",
+        PATHS.reports / "maintenance_recommendations.csv",
+        PATHS.reports / "optimized_schedule.csv",
+        PATHS.reports / "drift_report.json",
+        PATHS.reports / "scenario_economics.csv",
+        PATHS.reports / "failure_model_card.json",
+        PATHS.reports / "rul_model_card.json",
+    ]
+    return all(path.is_file() for path in required)
