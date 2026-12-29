@@ -94,6 +94,7 @@ def compare_feature_distributions(
         ref_missing = float(ref_raw.isna().mean())
         cur_missing = float(cur_raw.isna().mean())
         missing_delta = cur_missing - ref_missing
+        missing_shift = abs(missing_delta)
 
         if min(len(ref_values), len(cur_values)) < min_samples:
             results.append({
@@ -112,9 +113,9 @@ def compare_feature_distributions(
 
         psi = population_stability_index(ref_values, cur_values)
         ks = ks_2samp(ref_values, cur_values, alternative="two-sided", method="auto")
-        if psi >= psi_high or missing_delta >= missing_high:
+        if psi >= psi_high or missing_shift >= missing_high:
             status = "high_shift"
-        elif psi >= psi_warning or missing_delta >= missing_warning:
+        elif psi >= psi_warning or missing_shift >= missing_warning:
             status = "warning"
         else:
             status = "stable"
