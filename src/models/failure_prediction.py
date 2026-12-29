@@ -195,7 +195,7 @@ def main() -> None:
         test, encoder_categories=cats, imputation_values=imputation
     )
     X_train, X_calibration = align_columns(X_train_raw, X_calibration_raw)
-    X_train, X_test = align_columns(X_train, X_test)
+    X_train, X_test = align_columns(X_train, X_test_raw)
     X_calibration = X_calibration.reindex(columns=X_train.columns, fill_value=0)
     X_test = X_test.reindex(columns=X_train.columns, fill_value=0)
 
