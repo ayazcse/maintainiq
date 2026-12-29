@@ -110,18 +110,35 @@ The fix: risk tiers are defined **relative to the current fleet's probability di
 fleet's overall risk level drifts over time — a deliberate design choice, not a workaround (see
 `src/recommendations/decision_engine.py` docstring for the full rationale).
 
-## RUL: an honest negative result
+## RUL: censor-aware survival modelling (MaintainIQ 2.0)
 
-The Remaining Useful Life regressor (`src/forecasting/rul_estimation.py`, XGBoost on
-`days_to_next_failure`, capped at 60 days, trained only on rows with a known future failure
-within that horizon) achieves **MAE 15.13 days vs. a naive "predict the training mean" baseline
-of 14.83 days — i.e., it does not beat the naive baseline (-2.1%).** This is reported directly in the
-model card rather than hidden or re-tuned until it looks better. The likely reason: a meaningful
-share of simulated failures are wear-independent by design (`docs/data_generation.md`), so the
-*exact day count* to failure is only weakly learnable even where the *binary* 7-day risk
-classifier shows real skill. Practical takeaway, stated in the model card itself: treat the
-binary classifier and the 0-100 health score as the primary decision signals; treat RUL as a
-low-confidence planning aid only.
+The previous RUL regressor trained only on rows with a known failure within 60 days. That
+created a selected sample: machines without a failure observed during the simulator window
+were dropped, even though those rows still contain useful right-censored survival information.
+The old result (MAE 15.13 days versus a 14.83-day training-mean baseline) remains a historical
+baseline and is not a MaintainIQ 2.0 performance claim.
+
+The 2.0 implementation changes the target and model:
+
+- An observed failure within 60 days is an event with equal lower/upper survival bounds.
+- A failure beyond 60 days is right-censored at 60 days, not incorrectly recorded as an exact
+  60-day failure.
+- A row with no observed future failure is right-censored at the smaller of its remaining
+  observation window and 60 days.
+- Rows with no follow-up are excluded because they provide no survival exposure.
+- XGBoost's Accelerated Failure Time (AFT) objective trains on both observed and censored rows.
+- The split is chronological by unique dates: 70% train, 15% validation/early stopping, and
+  15% untouched final test. Feature preprocessing is fitted on train only.
+
+Evaluation reports event-only MAE/RMSE (conditional on an event being observed within the
+horizon), a train-event-median baseline on the same final-test event subset, and Harrell's
+concordance index on a deterministic sample of up to 5,000 final-test rows. C-index measures
+ranking under censoring; it does not establish accurate individual countdowns. The model card
+also records event/censor counts, split boundaries, and the synthetic-ground-truth caveat.
+
+No claim that AFT beats the old baseline is made until the full pipeline is rerun and the
+generated model card is reviewed. Synthetic telemetry and failure timestamps are not evidence
+of real factory performance.
 
 ## What I would change in production
 
