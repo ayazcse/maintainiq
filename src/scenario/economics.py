@@ -24,13 +24,18 @@ def compute_intervention_sensitivity(
     *,
     effectiveness_levels: Iterable[float] = DEFAULT_EFFECTIVENESS,
 ) -> pd.DataFrame:
+    # The business-impact engine calls this field "criticality". Older
+    # standalone callers may still supply "priority"; normalize both schemas.
+    priority_column = "priority" if "priority" in impact.columns else "criticality"
     required = {
-        "machine_id", "priority", "expected_failure_impact_inr",
+        "machine_id", priority_column, "expected_failure_impact_inr",
         "preventive_intervention_cost_inr",
     }
     missing = required - set(impact.columns)
     if missing:
-        raise ValueError(f"Missing required business-impact columns: {', '.join(sorted(missing))}.")
+        raise ValueError(
+            f"Missing required business-impact columns: {', '.join(sorted(missing))}."
+        )
 
     levels = tuple(float(value) for value in effectiveness_levels)
     if not levels or any(not np.isfinite(value) or not 0 < value < 1 for value in levels):
@@ -42,9 +47,12 @@ def compute_intervention_sensitivity(
         raise ValueError("Effectiveness levels must map to unique whole-percent labels.")
 
     result = impact[[
-        "machine_id", "priority", "expected_failure_impact_inr",
+        "machine_id", priority_column, "expected_failure_impact_inr",
         "preventive_intervention_cost_inr",
     ]].copy()
+    if priority_column != "priority":
+        result = result.rename(columns={priority_column: "priority"})
+
     exposure = pd.to_numeric(result["expected_failure_impact_inr"], errors="coerce")
     cost = pd.to_numeric(result["preventive_intervention_cost_inr"], errors="coerce")
     if (
