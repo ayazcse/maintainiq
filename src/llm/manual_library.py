@@ -104,7 +104,7 @@ def ingest_document(
     index_path: str | Path | None = None,
 ) -> dict[str, Any]:
     """Validate and index one PDF, UTF-8 text, or Markdown document."""
-    safe_name = Path(str(filename)).name
+    safe_name = Path(str(filename).replace("\\", "/")).name
     suffix = Path(safe_name).suffix.lower()
     if suffix not in ALLOWED_EXTENSIONS:
         raise ValueError("Only PDF, TXT, and Markdown documents are supported.")
