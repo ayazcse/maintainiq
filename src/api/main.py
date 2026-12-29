@@ -17,7 +17,7 @@ from typing import Optional
 
 import pandas as pd
 from fastapi import FastAPI, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 
 sys.path.append(str(Path(__file__).resolve().parents[2]))
 from config.settings import PATHS  # noqa: E402
@@ -40,20 +40,63 @@ def _csv(name: str) -> pd.DataFrame:
 
 
 class AskRequest(BaseModel):
-    question: str
+    question: str = Field(min_length=3, max_length=1000)
+
+    @field_validator("question")
+    @classmethod
+    def question_must_contain_text(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("question must contain non-whitespace text")
+        return value
+
+
+def _parquet(name: str, directory: Path | None = None) -> pd.DataFrame:
+    root = directory or PATHS.data_synthetic
+    path = root / f"{name}.parquet"
+    if not path.is_file():
+        raise HTTPException(
+            status_code=503,
+            detail=f"{path.name} not found — run the pipeline first (scripts/run_pipeline.py).",
+        )
+    return pd.read_parquet(path)
+
+
+def _required_artifacts() -> list[Path]:
+    return [
+        PATHS.reports / "business_impact.csv",
+        PATHS.reports / "maintenance_recommendations.csv",
+        PATHS.data_synthetic / "dim_machine.parquet",
+        PATHS.data_synthetic / "fact_failures.parquet",
+        PATHS.data_synthetic / "fact_maintenance.parquet",
+        PATHS.data_processed / "anomalies_daily.parquet",
+    ]
 
 
 @app.get("/health")
 def health():
+    """Liveness probe: the API process is running."""
     return {"status": "ok", "service": "MaintainIQ API"}
+
+
+@app.get("/ready")
+def readiness():
+    """Readiness probe: all artifacts required by the read API are present."""
+    missing = [path.name for path in _required_artifacts() if not path.is_file()]
+    if missing:
+        raise HTTPException(
+            status_code=503,
+            detail={"status": "not_ready", "missing_artifacts": missing},
+        )
+    return {"status": "ready", "service": "MaintainIQ API"}
 
 
 @app.get("/kpis")
 def kpis():
     impact = _csv("business_impact.csv")
     recs = _csv("maintenance_recommendations.csv")
-    fail = pd.read_parquet(PATHS.data_synthetic / "fact_failures.parquet")
-    maint = pd.read_parquet(PATHS.data_synthetic / "fact_maintenance.parquet")
+    fail = _parquet("fact_failures")
+    maint = _parquet("fact_maintenance")
     return {
         "total_machines": int(len(impact)),
         "avg_health_score": round(float(impact["health_score"].mean()), 1),
@@ -67,8 +110,8 @@ def kpis():
 
 @app.get("/machines")
 def list_machines(plant_id: Optional[str] = None, machine_type_id: Optional[str] = None,
-                   criticality: Optional[str] = None, limit: int = Query(50, le=300)):
-    df = pd.read_parquet(PATHS.data_synthetic / "dim_machine.parquet")
+                   criticality: Optional[str] = None, limit: int = Query(50, ge=1, le=300)):
+    df = _parquet("dim_machine")
     if plant_id:
         df = df[df.plant_id == plant_id]
     if machine_type_id:
@@ -79,7 +122,7 @@ def list_machines(plant_id: Optional[str] = None, machine_type_id: Optional[str]
 
 
 @app.get("/machines/high-risk")
-def high_risk_machines(limit: int = Query(20, le=300)):
+def high_risk_machines(limit: int = Query(20, ge=1, le=300)):
     df = _csv("maintenance_recommendations.csv")
     top = df.sort_values("composite_urgency_score", ascending=False).head(limit)
     return top.to_dict("records")
@@ -87,7 +130,7 @@ def high_risk_machines(limit: int = Query(20, le=300)):
 
 @app.get("/machines/{machine_id}")
 def machine_detail(machine_id: str):
-    machines = pd.read_parquet(PATHS.data_synthetic / "dim_machine.parquet")
+    machines = _parquet("dim_machine")
     row = machines[machines.machine_id == machine_id]
     if row.empty:
         raise HTTPException(status_code=404, detail=f"Machine {machine_id} not found.")
@@ -108,15 +151,15 @@ def machine_detail(machine_id: str):
 
 
 @app.get("/predictions")
-def predictions(limit: int = Query(100, le=300)):
+def predictions(limit: int = Query(100, ge=1, le=300)):
     df = _csv("maintenance_recommendations.csv")
     return df[["machine_id", "failure_probability", "health_score", "health_band", "priority"]].head(limit).to_dict("records")
 
 
 @app.get("/anomalies")
-def anomalies(limit: int = Query(50, le=1000)):
+def anomalies(limit: int = Query(50, ge=1, le=1000)):
     path = PATHS.data_processed / "anomalies_daily.parquet"
-    if not path.exists():
+    if not path.is_file():
         raise HTTPException(status_code=503, detail="anomalies_daily.parquet not found — run the pipeline first.")
     df = pd.read_parquet(path)
     top = df.sort_values("multivariate_anomaly_score", ascending=False).head(limit)
@@ -127,7 +170,7 @@ def anomalies(limit: int = Query(50, le=1000)):
 
 
 @app.get("/maintenance/priorities")
-def maintenance_priorities(limit: int = Query(20, le=300)):
+def maintenance_priorities(limit: int = Query(20, ge=1, le=300)):
     df = _csv("maintenance_recommendations.csv")
     top = df.sort_values("intervention_priority_rank").head(limit)
     return top[["intervention_priority_rank", "machine_id", "priority", "action",
@@ -135,8 +178,8 @@ def maintenance_priorities(limit: int = Query(20, le=300)):
 
 
 @app.get("/failures")
-def failures(machine_id: Optional[str] = None, limit: int = Query(50, le=2000)):
-    df = pd.read_parquet(PATHS.data_synthetic / "fact_failures.parquet")
+def failures(machine_id: Optional[str] = None, limit: int = Query(50, ge=1, le=2000)):
+    df = _parquet("fact_failures")
     if machine_id:
         df = df[df.machine_id == machine_id]
     df = df.sort_values("timestamp", ascending=False).head(limit).copy()
