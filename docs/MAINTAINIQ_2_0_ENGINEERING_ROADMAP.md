@@ -14,6 +14,9 @@ Status: implementation roadmap. This document distinguishes verified current lim
 - [x] Phase 1C code/test verification: CI suite passes, including expanding-window and subgroup tests. [ ] Execute classifier/RUL pipelines and inspect fold stability and subgroup sample sizes before interpreting metrics.
 - [x] Phase 8 initial API hardening: liveness/readiness endpoints, artifact checks, positive pagination bounds, bounded non-empty analyst questions, and a Render API bootstrap script. [ ] Verify live Docker build, Render startup, persistent-storage assumptions, and external API smoke tests.
 
+- [x] Phase 2 initial implementation: bounded SQLite telemetry queue; payload validation; idempotent event IDs and conflict detection; deterministic synthetic telemetry producer; batch consumer; rule-based demo alerts; API ingestion/status/alerts endpoints. [ ] Add production authentication, distributed broker/worker, event streaming UI, and external adapter validation.
+- [x] Phase 3 initial implementation: historical PSI/KS and missingness diagnostics comparing early and late synthetic feature windows; JSON report and API endpoint. [ ] Add scheduled monitoring over live telemetry, reference/model version tracking, and labelled-outcome performance drift evaluation.
+
 ## Product direction
 
 MaintainIQ is an industrial predictive-maintenance portfolio platform for a fictional manufacturer. The dataset is synthetic. The goal of 2.0 is to improve model validity, operational realism, observability, and decision traceability—not to add duplicate dashboards.
@@ -22,7 +25,7 @@ MaintainIQ is an industrial predictive-maintenance portfolio platform for a fict
 
 - Synthetic multi-plant dataset and reproducible data-generation pipeline.
 - Data-quality validation, SQL analytics, feature engineering, statistics, anomaly detection.
-- Failure classifiers, censor-aware AFT RUL survival modelling, SHAP explainability, risk scoring, business-impact estimates.
+- Failure classifiers, censor-aware AFT RUL survival modelling, SHAP explainability, risk scoring, business-impact estimates.\n- Bounded local telemetry queue and historical feature-distribution drift diagnostics (initial implementation; not production streaming or live model-performance monitoring).
 - Rule-based recommendations, knapsack scheduling, local deterministic GenAI fallback and optional LLM integration.
 - FastAPI, Streamlit, SQLite default, PostgreSQL schema/support, Power BI export/DAX/Power Query documentation.
 - Current failure-model reference metrics are modest (ROC-AUC ~0.66; PR-AUC ~0.07) and must remain honestly reported.
