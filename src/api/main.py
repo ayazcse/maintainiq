@@ -413,6 +413,9 @@ def post_work_order(
     x_maintainiq_admin_token: str | None = Header(default=None),
 ):
     _require_action_token("MAINTAINIQ_ADMIN_TOKEN", x_maintainiq_admin_token)
+    machines = _parquet("dim_machine")
+    if not (machines["machine_id"].astype(str) == req.machine_id).any():
+        raise HTTPException(status_code=404, detail=f"Machine {req.machine_id} not found.")
     try:
         return create_work_order(
             machine_id=req.machine_id,
@@ -492,7 +495,11 @@ def scenario_economics(limit: int = Query(100, ge=1, le=1000)):
 
 
 @app.post("/scenarios/evaluate")
-def evaluate_scenario(req: ScenarioRequest):
+def evaluate_scenario(
+    req: ScenarioRequest,
+    x_maintainiq_analyst_token: str | None = Header(default=None),
+):
+    _require_action_token("MAINTAINIQ_ANALYST_TOKEN", x_maintainiq_analyst_token)
     deltas = {
         "delta_vibration_mm_s": req.delta_vibration_mm_s,
         "delta_temperature_c": req.delta_temperature_c,
