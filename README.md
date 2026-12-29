@@ -38,7 +38,8 @@ Model Card and [`docs/ml_methodology.md`](docs/ml_methodology.md) for two exampl
 | Business impact | Failure risk → ₹ financial exposure | `src/risk_engine/business_impact.py` |
 | Decision engine | Rule-based priority queue | `src/recommendations/` |
 | Optimizer | Knapsack-based capacity-constrained scheduling | `src/optimization/` |
-| Monitoring | PSI/KS feature-distribution shift and missingness report (historical, synthetic) | `src/monitoring/` |\n| GenAI analyst | Grounded Q&A, local fallback + optional real LLM | `src/llm/` |
+| Monitoring | PSI/KS feature-distribution shift and missingness report (historical, synthetic) | `src/monitoring/` |
+| GenAI analyst | Grounded Q&A, local fallback + optional real LLM | `src/llm/` |
 | API | FastAPI, readiness, telemetry ingestion/alerts, drift diagnostics | `src/api/` |
 | App | Streamlit, 6 pages | `app/` |
 | Tests | Automated pytest suite covering ML validation, APIs, and telemetry queue behaviour | `tests/` |
@@ -79,14 +80,13 @@ run them one at a time.
   zero-setup local default (`DB_ENGINE=sqlite` in `.env`).
 - **Every SQL query in `sql/analytics/business_queries.sql` was executed against live PostgreSQL**
   and returns real results — see `docs/sql_analytics.md` for sample output.
-- **ML metrics are unmassaged.** The failure classifier gets ROC-AUC ~0.66 — a real, moderate
-  lift over chance, not a suspiciously perfect number. The RUL regressor is reported as
-  *not* beating a naive baseline, with an explanation of why. See `docs/model_card.md`.
+- **ML metrics are unmassaged.** The earlier classifier reference run achieved ROC-AUC ~0.66; it is historical, not a new 2.0 result. The old RUL regressor did not beat its naive baseline. MaintainIQ 2.0 now uses chronological calibration and censor-aware AFT survival modelling; its fresh results must be read from generated model cards after a successful full pipeline run. See `docs/model_card.md`.
 - **No live `.pbix` file is included** — Power BI Desktop can't be authored programmatically in
   this environment. Instead: clean CSV exports, the DAX measures, Power Query steps, and an
   exact page-by-page import guide are provided (`docs/powerbi.md`), so recreating the dashboard
   is copy-paste work, not guesswork.
-- **The telemetry demo uses a bounded local SQLite queue with idempotent event IDs and deterministic threshold alerts; it is not a distributed production broker and local data is ephemeral on Render without a persistent disk.\n- **The GenAI analyst runs with zero API cost by default** (`LLM_PROVIDER` unset in `.env`) using
+- **The telemetry demo uses a bounded local SQLite queue with idempotent event IDs and deterministic threshold alerts; it is not a distributed production broker and local data is ephemeral on Render without a persistent disk.**
+- **The GenAI analyst runs with zero API cost by default** (`LLM_PROVIDER` unset in `.env`) using
   a deterministic template that reads the same structured context a real LLM call would get.
   Set `LLM_PROVIDER`/`LLM_API_KEY` to route through Anthropic or OpenAI instead.
 
@@ -101,7 +101,8 @@ MaintainIQ/
 ├── src/
 │   ├── data_generation/    # simulator (domain.py, simulate.py, engine.py)
 │   ├── validation/         # data quality engine
-│   ├── ingestion/          # warehouse loader + bounded telemetry queue + simulator\n│   ├── monitoring/         # PSI/KS feature distribution diagnostics
+│   ├── ingestion/          # warehouse loader + bounded telemetry queue + simulator
+│   ├── monitoring/         # PSI/KS feature distribution diagnostics
 │   ├── feature_engineering/
 │   ├── statistics/         # EDA + hypothesis tests
 │   ├── anomaly_detection/
