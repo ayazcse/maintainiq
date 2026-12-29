@@ -1,8 +1,6 @@
 name: MaintainIQ CI
 
 on:
-  push:
-    branches: [main, maintainiq-2.0]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -12,7 +10,7 @@ permissions:
 
 concurrency:
   group: maintainiq-ci-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   test:
