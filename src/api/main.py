@@ -21,13 +21,16 @@ from pathlib import Path
 from typing import Optional
 
 import pandas as pd
-from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi import FastAPI, File, Header, HTTPException, Query, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 sys.path.append(str(Path(__file__).resolve().parents[2]))
 from config.settings import PATHS  # noqa: E402
 from src.llm.analyst import ask as llm_ask  # noqa: E402
 from src.scenario.digital_twin import evaluate_machine_scenario  # noqa: E402
+from src.llm.manual_library import (  # noqa: E402
+    MAX_DOCUMENT_BYTES, ingest_document, list_documents, search_manuals,
+)
 from src.operations.work_orders import (  # noqa: E402
     ActiveWorkOrderExistsError, InvalidWorkOrderTransitionError,
     WorkOrderNotFoundError, create_work_order, list_work_orders,
@@ -77,6 +80,21 @@ class TelemetryIngestRequest(BaseModel):
             raise ValueError(f"unsupported sensor fields: {', '.join(sorted(unknown))}")
         if any(not math.isfinite(number) for number in value.values()):
             raise ValueError("sensor values must be finite numbers")
+        return value
+
+
+class ManualQueryRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    question: str = Field(min_length=3, max_length=1000)
+    top_k: int = Field(default=5, ge=1, le=10)
+
+    @field_validator("question")
+    @classmethod
+    def manual_question_must_contain_text(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("question must contain non-whitespace text")
         return value
 
 
@@ -343,6 +361,36 @@ def telemetry_status():
 @app.get("/telemetry/alerts")
 def telemetry_alerts(limit: int = Query(100, ge=1, le=1000)):
     return list_alerts(limit=limit)
+
+
+@app.get("/documents")
+def get_manual_documents():
+    return list_documents()
+
+
+@app.post("/documents", status_code=201)
+async def upload_manual_document(
+    file: UploadFile = File(...),
+    x_maintainiq_admin_token: str | None = Header(default=None),
+):
+    _require_telemetry_token("MAINTAINIQ_ADMIN_TOKEN", x_maintainiq_admin_token)
+    filename = file.filename or ""
+    content = await file.read(MAX_DOCUMENT_BYTES + 1)
+    await file.close()
+    try:
+        return ingest_document(filename, content)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.post("/ask/manual")
+def ask_manual(req: ManualQueryRequest):
+    try:
+        return search_manuals(req.question, top_k=req.top_k)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @app.get("/work-orders")
