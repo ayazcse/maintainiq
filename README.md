@@ -39,7 +39,7 @@ Model Card and [`docs/ml_methodology.md`](docs/ml_methodology.md) for two exampl
 | Decision engine | Rule-based priority queue | `src/recommendations/` |
 | Optimizer | Knapsack-based capacity-constrained scheduling | `src/optimization/` |
 | Monitoring | PSI/KS feature-distribution shift and missingness report (historical, synthetic) | `src/monitoring/` |
-| Scenario analysis | Bounded machine what-if scoring with rolling-feature rebuild and extrapolation warnings | `src/scenario/` |
+| Scenario analysis | Bounded what-if model scoring, extrapolation warnings, and intervention economics sensitivity | `src/scenario/` |
 | Work orders | Audited maintenance state machine with guarded transitions | `src/operations/` |
 | Manual retrieval | PDF/TXT/Markdown ingestion, TF-IDF retrieval, page citations, abstention | `src/llm/manual_library.py` |
 | GenAI analyst | Grounded Q&A, local fallback + optional real LLM | `src/llm/` |
