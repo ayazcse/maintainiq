@@ -274,6 +274,14 @@ class TestAPI:
         })
         assert response.status_code == 422
 
+    def test_analyst_api_requires_token_in_production(self, monkeypatch):
+        monkeypatch.setenv("ENVIRONMENT", "production")
+        monkeypatch.delenv("MAINTAINIQ_ANALYST_TOKEN", raising=False)
+        response = self.client.post(
+            "/ask", json={"question": "Which machines are most likely to fail?"}
+        )
+        assert response.status_code == 503
+
     def test_ask_endpoint(self):
         r = self.client.post("/ask", json={"question": "Which machines are most likely to fail?"})
         assert r.status_code == 200
