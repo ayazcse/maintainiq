@@ -87,6 +87,31 @@ if result and result.get("machine_id") == machine_id:
         st.write(result["interpretation"])
         st.write(result["data_notice"])
 
+economics_path = PATHS.reports / "scenario_economics.csv"
+if economics_path.is_file():
+    economics = pd.read_csv(economics_path)
+    machine_economics = economics[economics["machine_id"].astype(str) == machine_id]
+    if not machine_economics.empty:
+        row = machine_economics.iloc[0]
+        st.divider()
+        st.subheader("Intervention economics sensitivity")
+        st.caption("Illustrative expected-value sensitivity; effectiveness assumptions are not measured.")
+        x1, x2, x3 = st.columns(3)
+        x1.metric("Expected exposure without action", f"₹{row['expected_exposure_without_action_inr']:,.0f}")
+        x2.metric("Preventive intervention cost", f"₹{row['preventive_intervention_cost_inr']:,.0f}")
+        break_even = row["break_even_effectiveness"]
+        x3.metric("Break-even effectiveness", f"{break_even:.1%}" if pd.notna(break_even) else "N/A")
+        econ_cols = [
+            "net_expected_value_25pct_inr",
+            "net_expected_value_50pct_inr",
+            "net_expected_value_75pct_inr",
+        ]
+        st.dataframe(
+            pd.DataFrame([row[econ_cols].to_dict()]),
+            width="stretch", hide_index=True,
+        )
+        st.caption("Positive or negative values are scenario outputs under assumed intervention effectiveness, not realized savings.")
+
 st.info(
     "Assumptions: only the latest daily sensor/operating values are adjusted; rolling sensor "
     "features are rebuilt from the machine's existing synthetic history. Failure events, "
