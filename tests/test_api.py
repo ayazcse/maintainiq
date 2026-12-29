@@ -204,6 +204,26 @@ class TestAPI:
         assert "out_of_training_range_warnings" in body
         assert "not a causal" in body["interpretation"]
 
+    def test_scenario_endpoint_requires_analyst_token_in_production(self, monkeypatch):
+        monkeypatch.setenv("ENVIRONMENT", "production")
+        monkeypatch.delenv("MAINTAINIQ_ANALYST_TOKEN", raising=False)
+        response = self.client.post("/scenarios/evaluate", json={
+            "machine_id": "M-0001",
+            "delta_vibration_mm_s": 1.0,
+        })
+        assert response.status_code == 503
+
+    def test_manual_work_order_rejects_unknown_machine(self):
+        response = self.client.post("/work-orders", json={
+            "machine_id": "M-DOES-NOT-EXIST",
+            "title": "Inspect unknown machine",
+            "action": "Inspect and record findings.",
+            "priority": "HIGH",
+            "actor": "planner",
+            "reason": "Validation test.",
+        })
+        assert response.status_code == 404
+
     def test_scenario_endpoint_rejects_out_of_bounds_inputs(self):
         response = self.client.post("/scenarios/evaluate", json={
             "machine_id": "M-0001",
