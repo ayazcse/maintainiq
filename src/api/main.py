@@ -41,6 +41,18 @@ def _csv(name: str) -> pd.DataFrame:
     return pd.read_csv(path)
 
 
+def _json_records(frame: pd.DataFrame) -> list[dict]:
+    """Convert tabular data to strict-JSON-safe records; non-finite values become null."""
+    clean = frame.replace([float("inf"), float("-inf")], float("nan")).astype(object)
+    clean = clean.where(pd.notna(clean), None)
+    records = clean.to_dict(orient="records")
+    for row in records:
+        for key, value in row.items():
+            if hasattr(value, "item"):
+                row[key] = value.item()
+    return records
+
+
 class AskRequest(BaseModel):
     question: str
 
@@ -77,14 +89,14 @@ def list_machines(plant_id: Optional[str] = None, machine_type_id: Optional[str]
         df = df[df.machine_type_id == machine_type_id]
     if criticality:
         df = df[df.criticality == criticality.upper()]
-    return df.head(limit).to_dict("records")
+    return _json_records(df.head(limit))
 
 
 @app.get("/machines/high-risk")
 def high_risk_machines(limit: int = Query(20, le=300)):
     df = _csv("maintenance_recommendations.csv")
     top = df.sort_values("composite_urgency_score", ascending=False).head(limit)
-    return top.to_dict("records")
+    return _json_records(top)
 
 
 @app.get("/machines/{machine_id}")
@@ -93,7 +105,7 @@ def machine_detail(machine_id: str):
     row = machines[machines.machine_id == machine_id]
     if row.empty:
         raise HTTPException(status_code=404, detail=f"Machine {machine_id} not found.")
-    detail = row.to_dict("records")[0]
+    detail = _json_records(row)[0]
 
     recs = _csv("maintenance_recommendations.csv")
     rec_row = recs[recs.machine_id == machine_id]
@@ -112,7 +124,7 @@ def machine_detail(machine_id: str):
 @app.get("/predictions")
 def predictions(limit: int = Query(100, le=300)):
     df = _csv("maintenance_recommendations.csv")
-    return df[["machine_id", "failure_probability", "health_score", "health_band", "priority"]].head(limit).to_dict("records")
+    return _json_records(df[["machine_id", "failure_probability", "health_score", "health_band", "priority"]].head(limit))
 
 
 @app.get("/anomalies")
@@ -124,16 +136,16 @@ def anomalies(limit: int = Query(50, le=1000)):
     top = df.sort_values("multivariate_anomaly_score", ascending=False).head(limit)
     top = top.copy()
     top["date"] = top["date"].astype(str)
-    return top[["machine_id", "date", "univariate_anomaly_score", "multivariate_anomaly_score",
-                "severity", "contributing_signals"]].to_dict("records")
+    return _json_records(top[["machine_id", "date", "univariate_anomaly_score", "multivariate_anomaly_score",
+                              "severity", "contributing_signals"]])
 
 
 @app.get("/maintenance/priorities")
 def maintenance_priorities(limit: int = Query(20, le=300)):
     df = _csv("maintenance_recommendations.csv")
     top = df.sort_values("intervention_priority_rank").head(limit)
-    return top[["intervention_priority_rank", "machine_id", "priority", "action",
-                "expected_failure_impact_inr", "scheduled_today"]].to_dict("records")
+    return _json_records(top[["intervention_priority_rank", "machine_id", "priority", "action",
+                              "expected_failure_impact_inr", "scheduled_today"]])
 
 
 @app.get("/failures")
@@ -143,7 +155,7 @@ def failures(machine_id: Optional[str] = None, limit: int = Query(50, le=2000)):
         df = df[df.machine_id == machine_id]
     df = df.sort_values("timestamp", ascending=False).head(limit).copy()
     df["timestamp"] = df["timestamp"].astype(str)
-    return df.to_dict("records")
+    return _json_records(df)
 
 
 @app.post("/ask")
