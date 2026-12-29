@@ -2,8 +2,7 @@
 
 ## Windows 11 + PowerShell (primary supported path)
 
-**Prerequisites:** Python 3.13.x (3.12 also works — this project was built and tested on 3.12),
-Git (optional, for pushing to GitHub).
+**Prerequisites:** Python 3.12 (the version used by GitHub Actions), Git (optional). Python 3.13 compatibility is not part of the CI verification matrix.
 
 ```powershell
 # 1. Extract the ZIP and open PowerShell in the MaintainIQ folder
@@ -17,8 +16,6 @@ python -m venv venv
 
 # 3. Install dependencies
 pip install -r requirements.txt
-# (--break-system-packages is a no-op / harmless on a venv; included since some
-#  Windows Python installs are "externally managed" similarly to recent Linux distros)
 
 # 4. Configure environment
 copy .env.example .env
@@ -64,7 +61,7 @@ psql -d maintainiq -f database\schema\postgres_schema.sql
 #   POSTGRES_USER=<your user>
 #   POSTGRES_PASSWORD=<your password>
 
-pip install psycopg2-binary --break-system-packages
+pip install psycopg2-binary
 python -m src.ingestion.load_warehouse
 ```
 
@@ -77,19 +74,22 @@ point at it directly.
 
 ## Docker
 
-`Dockerfile` and `docker-compose.yml` are provided (application container + PostgreSQL
-container) for anyone who wants a containerized setup. **These were written but not verified
-against a running Docker daemon in the environment this project was built in** (no Docker
-service available there) — they follow standard patterns (multi-stage not needed given the
-pure-Python stack; `depends_on` + healthcheck for Postgres readiness) but you should treat them
-as a documented starting point to validate on your machine, not as independently tested the way
-the SQLite/PostgreSQL-native path above was.
+`Dockerfile` and `docker-compose.yml` are provided for containerized use. A successful live
+Docker build and container startup have not yet been independently verified, so this is not
+described as production-certified.
+
+The Render Blueprint points to `scripts/start_api.sh`. On a fresh ephemeral instance the
+script checks for required generated artifacts, runs `scripts/run_pipeline.py` when
+`AUTO_RUN_PIPELINE=true` and artifacts are missing, then starts Uvicorn on the platform `PORT`.
+The API `/ready` endpoint is the Render readiness probe. The pipeline may be resource-intensive
+on a free instance; validate memory and startup time before relying on it.
+
 
 ```powershell
 docker compose up --build
 ```
 
-## Model monitoring (what exists, and what a production system would add)
+## Model monitoring (future work)
 
 This project trains models once against a fixed historical window and evaluates on a
 time-based holdout — appropriate for a portfolio demonstration, but a production deployment
@@ -103,8 +103,7 @@ would add:
 - Threshold re-calibration on a schedule, not a one-time fit (see `docs/ml_methodology.md`,
   "What I would change in production")
 
-None of this is implemented as a running service in this repo — it's called out here explicitly
-as a known gap rather than implied to exist.
+Live drift monitoring, prediction-distribution monitoring, and automatic recalibration are not implemented as running services yet. The telemetry queue is a separate ingestion demonstration, not a substitute for model monitoring.
 
 ## Reproducibility checklist
 
