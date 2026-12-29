@@ -84,6 +84,13 @@ class TestAPI:
         r = self.client.get("/failures?limit=5")
         assert r.status_code == 200
 
+    def test_historical_drift_endpoint(self):
+        response = self.client.get("/monitoring/drift")
+        assert response.status_code == 200
+        body = response.json()
+        assert body["report_type"] == "historical_feature_distribution_shift"
+        assert "features" in body
+
     def test_telemetry_ingest_process_and_alerts(self, monkeypatch, tmp_path):
         from src.ingestion import telemetry
 
