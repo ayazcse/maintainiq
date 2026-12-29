@@ -114,10 +114,13 @@ def enqueue_event(
             raise ValueError(f"Sensor value for {name} must be a finite number.")
 
     timestamp = event["timestamp"]
-    if isinstance(timestamp, datetime):
-        timestamp = timestamp.astimezone(timezone.utc).isoformat()
+    if not isinstance(timestamp, datetime):
+        timestamp = datetime.fromisoformat(str(timestamp).replace("Z", "+00:00"))
+    if timestamp.tzinfo is None:
+        timestamp = timestamp.replace(tzinfo=timezone.utc)
     else:
-        timestamp = datetime.fromisoformat(str(timestamp).replace("Z", "+00:00")).astimezone(timezone.utc).isoformat()
+        timestamp = timestamp.astimezone(timezone.utc)
+    timestamp = timestamp.isoformat()
 
     normalized = {
         "event_id": event_id,
@@ -126,7 +129,7 @@ def enqueue_event(
         "readings": {key: float(value) for key, value in sorted(readings.items())},
     }
     payload_json, payload_hash = _canonical_payload(normalized)
-    limit = max_pending or int(os.getenv("TELEMETRY_QUEUE_MAX_PENDING", "5000"))
+    limit = int(os.getenv("TELEMETRY_QUEUE_MAX_PENDING", "5000")) if max_pending is None else int(max_pending)
     if limit < 1:
         raise ValueError("max_pending must be at least 1.")
 
