@@ -28,7 +28,7 @@ def test_feature_comparison_reports_missingness_and_insufficient_samples():
     })
     current = pd.DataFrame({
         "sensor": np.r_[np.arange(90, dtype=float), [np.nan] * 10],
-        "small": np.arange(10, dtype=float),
+        "small": np.r_[np.arange(10, dtype=float), [np.nan] * 90],
     })
     report = compare_feature_distributions(reference, current, min_samples=30)
 
