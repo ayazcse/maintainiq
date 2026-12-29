@@ -39,6 +39,8 @@ unhandled file-not-found error.
 
 ## What-if scenario evaluation
 
+- `GET /scenarios/economics` — per-machine expected-exposure and intervention-effectiveness sensitivity; `limit` 1–1000. These are assumptions, not realized savings.
+
 ### `POST /scenarios/evaluate`
 
 Accepts `machine_id` plus bounded deltas for vibration, temperature, average load, and
