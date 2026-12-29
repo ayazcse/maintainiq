@@ -84,6 +84,65 @@ class TestAPI:
         r = self.client.get("/failures?limit=5")
         assert r.status_code == 200
 
+    def test_work_order_api_lifecycle_and_audit(self, monkeypatch, tmp_path):
+        from src.operations import work_orders
+
+        monkeypatch.setattr(
+            work_orders, "_database_path",
+            lambda db_path=None: tmp_path / "api-work-orders.sqlite3",
+        )
+        machine_id = self.client.get("/machines?limit=1").json()[0]["machine_id"]
+        created = self.client.post(
+            f"/work-orders/from-recommendation/{machine_id}",
+            json={"actor": "planner", "reason": "Approved synthetic demo action."},
+        )
+        assert created.status_code == 200
+        work_order_id = created.json()["work_order_id"]
+
+        approved = self.client.patch(
+            f"/work-orders/{work_order_id}/transition",
+            json={"to_status": "approved", "actor": "supervisor", "reason": "Reviewed."},
+        )
+        assert approved.status_code == 200
+        assigned = self.client.patch(
+            f"/work-orders/{work_order_id}/transition",
+            json={
+                "to_status": "assigned", "actor": "supervisor",
+                "reason": "Assigned in demo.", "assigned_to": "tech-01",
+            },
+        )
+        assert assigned.status_code == 200
+        completed = self.client.patch(
+            f"/work-orders/{work_order_id}/transition",
+            json={"to_status": "in_progress", "actor": "tech-01", "reason": "Started."},
+        )
+        assert completed.status_code == 200
+        completed = self.client.patch(
+            f"/work-orders/{work_order_id}/transition",
+            json={"to_status": "completed", "actor": "tech-01", "reason": "Completed in simulation."},
+        )
+        assert completed.status_code == 200
+        assert completed.json()["status"] == "completed"
+
+        audit = self.client.get(f"/work-orders/{work_order_id}/audit")
+        assert audit.status_code == 200
+        assert [entry["to_status"] for entry in audit.json()] == [
+            "proposed", "approved", "assigned", "in_progress", "completed"
+        ]
+
+    def test_work_order_write_requires_admin_token_in_production(self, monkeypatch):
+        monkeypatch.setenv("ENVIRONMENT", "production")
+        monkeypatch.delenv("MAINTAINIQ_ADMIN_TOKEN", raising=False)
+        response = self.client.post("/work-orders", json={
+            "machine_id": "M-0001",
+            "title": "Inspect machine",
+            "action": "Inspect and record findings.",
+            "priority": "HIGH",
+            "actor": "planner",
+            "reason": "Synthetic demo test.",
+        })
+        assert response.status_code == 503
+
     def test_scenario_endpoint_returns_model_sensitivity(self):
         machine_id = self.client.get("/machines?limit=1").json()[0]["machine_id"]
         response = self.client.post("/scenarios/evaluate", json={
