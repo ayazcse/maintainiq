@@ -61,7 +61,7 @@ psql -d maintainiq -f database\schema\postgres_schema.sql
 #   POSTGRES_USER=<your user>
 #   POSTGRES_PASSWORD=<your password>
 
-pip install psycopg2-binary
+pip install -r requirements-postgres.txt
 python -m src.ingestion.load_warehouse
 ```
 
@@ -81,9 +81,9 @@ described as production-certified.
 The Render Blueprint points to `scripts/start_api.sh`. On a fresh ephemeral instance the
 script checks for required generated artifacts, runs `scripts/run_pipeline.py` when
 `AUTO_RUN_PIPELINE=true` and artifacts are missing, then starts Uvicorn on the platform `PORT`.
-The API `/ready` endpoint is the Render readiness probe. Configure `TELEMETRY_INGEST_TOKEN`,
-`TELEMETRY_ADMIN_TOKEN`, and `MAINTAINIQ_ADMIN_TOKEN` as Render secrets before enabling
-telemetry or work-order/document writes. The pipeline may be resource-intensive on a free
+The API `/ready` endpoint is the Render readiness probe. Configure `TELEMETRY_INGEST_TOKEN`, `TELEMETRY_ADMIN_TOKEN`, `MAINTAINIQ_ADMIN_TOKEN`, and
+`MAINTAINIQ_ANALYST_TOKEN` as Render secrets before enabling telemetry, work-order/document
+writes, or the analyst endpoint. The pipeline may be resource-intensive on a free
 instance; validate memory and startup time before relying on it. The SQLite telemetry queue,
 work-order register, and manual index are ephemeral unless a persistent disk is mounted.
 
