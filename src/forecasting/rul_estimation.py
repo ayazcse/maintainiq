@@ -56,7 +56,12 @@ def build_survival_targets(
     observed_followup = observed_followup.clip(lower=0.0)
 
     next_failure = pd.to_numeric(out[RUL_LABEL], errors="coerce")
-    event_observed = next_failure.notna() & (next_failure > 0) & (next_failure <= cap_days)
+    event_observed = (
+        next_failure.notna()
+        & (next_failure > 0)
+        & (next_failure <= cap_days)
+        & (next_failure <= observed_followup)
+    )
     followup = np.minimum(observed_followup.to_numpy(dtype=float), float(cap_days))
     event_time = np.minimum(next_failure.fillna(np.inf).to_numpy(dtype=float), float(cap_days))
 
