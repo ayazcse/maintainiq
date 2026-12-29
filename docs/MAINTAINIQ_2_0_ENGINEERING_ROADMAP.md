@@ -6,12 +6,12 @@ Status: implementation roadmap. This document distinguishes verified current lim
 
 - [x] Phase 0: create isolated maintainiq-2.0 branch; add Python 3.12 compile/test GitHub Actions workflow; add deterministic unit tests for temporal partition boundaries and train-only imputation.
 - [x] Phase 1A implementation: three chronological partitions; train-only category/imputation/scaling fit; calibration-only candidate selection, isotonic calibration, and threshold selection; untouched-test metrics including Brier score; persist model preprocessing/calibrator metadata; consume persisted calibration in health-score and SHAP inference.
-- [ ] Phase 0 verification: Python compilation has passed in GitHub Actions; full pytest verification is pending after resolving the TestClient dependency incompatibility. Full model pipelines still need execution.
-- [ ] Phase 1A verification: regenerate artifacts, inspect final model card and calibration diagnostics, run full regression suite.
+- [x] Phase 0 CI verification: latest GitHub Actions run passed dependency installation, Python compile checks, and the full pytest suite. Full model pipelines still need execution.
+- [x] Phase 1A code/test verification: CI suite passes. [ ] Regenerate artifacts and inspect fresh final model-card/calibration diagnostics.
 - [x] Phase 1B implementation: construct event/right-censoring bounds through the 60-day horizon; train XGBoost AFT on event and censored rows; use chronological train/validation/untouched-test partitions; add event-only error, median baseline, sampled Harrell C-index, model-card metadata, and unit tests.
-- [ ] Phase 1B verification: execute the AFT training pipeline, inspect fresh model-card metrics, and run full regression suite.
+- [x] Phase 1B code/test verification: CI suite passes, including censoring-boundary tests. [ ] Execute the AFT training pipeline and inspect fresh model-card metrics.
 - [x] Phase 1C implementation: expanding-window classifier evaluation on development data with fold-level PR-AUC/ROC-AUC/Brier score; final-test classifier subgroup diagnostics by plant, machine type and criticality; RUL subgroup event-only MAE/RMSE and censoring-rate diagnostics; unit tests.
-- [ ] Phase 1C verification: full CI and model pipelines must pass; inspect fold stability and subgroup sample sizes before interpreting metrics.
+- [x] Phase 1C code/test verification: CI suite passes, including expanding-window and subgroup tests. [ ] Execute classifier/RUL pipelines and inspect fold stability and subgroup sample sizes before interpreting metrics.
 
 ## Product direction
 
