@@ -16,7 +16,7 @@ python -m venv venv
 #   Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
 
 # 3. Install dependencies
-pip install -r requirements.txt --break-system-packages
+pip install -r requirements.txt
 # (--break-system-packages is a no-op / harmless on a venv; included since some
 #  Windows Python installs are "externally managed" similarly to recent Linux distros)
 
@@ -110,7 +110,7 @@ as a known gap rather than implied to exist.
 
 1. `git clone` / extract ZIP
 2. `python -m venv venv && .\venv\Scripts\Activate.ps1`
-3. `pip install -r requirements.txt --break-system-packages`
+3. `pip install -r requirements.txt`
 4. `copy .env.example .env`
 5. `python -m src.data_generation.generate_data`
 6. `python -m src.validation.data_quality`
