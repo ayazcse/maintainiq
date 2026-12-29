@@ -13,13 +13,15 @@ from __future__ import annotations
 
 import json
 import math
+import os
+import secrets
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
 import pandas as pd
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, Header, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 sys.path.append(str(Path(__file__).resolve().parents[2]))
@@ -83,6 +85,17 @@ class ScenarioRequest(BaseModel):
     delta_hours_run: float = Field(default=0.0, ge=-24.0, le=24.0)
 
 
+    @field_validator(
+        "delta_vibration_mm_s", "delta_temperature_c",
+        "delta_load_percent", "delta_hours_run",
+    )
+    @classmethod
+    def scenario_values_must_be_finite(cls, value: float) -> float:
+        if not math.isfinite(value):
+            raise ValueError("scenario adjustments must be finite numbers")
+        return value
+
+
 class AskRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -106,6 +119,18 @@ def _parquet(name: str, directory: Path | None = None) -> pd.DataFrame:
             detail=f"{path.name} not found — run the pipeline first (scripts/run_pipeline.py).",
         )
     return pd.read_parquet(path)
+
+
+def _require_telemetry_token(expected_env: str, supplied: str | None) -> None:
+    expected = os.getenv(expected_env, "")
+    production = os.getenv("ENVIRONMENT", "development").strip().lower() == "production"
+    if not expected and production:
+        raise HTTPException(
+            status_code=503,
+            detail=f"{expected_env} must be configured before enabling this telemetry action.",
+        )
+    if expected and (not supplied or not secrets.compare_digest(expected, supplied)):
+        raise HTTPException(status_code=401, detail="Invalid or missing telemetry token.")
 
 
 def _required_artifacts() -> list[Path]:
@@ -247,8 +272,12 @@ def historical_drift_report():
 
 
 @app.post("/telemetry/ingest", status_code=202)
-def ingest_telemetry(req: TelemetryIngestRequest):
+def ingest_telemetry(
+    req: TelemetryIngestRequest,
+    x_telemetry_ingest_token: str | None = Header(default=None),
+):
     """Accept one idempotent sensor event into the bounded local demo queue."""
+    _require_telemetry_token("TELEMETRY_INGEST_TOKEN", x_telemetry_ingest_token)
     machines = _parquet("dim_machine")
     if not (machines["machine_id"].astype(str) == req.machine_id).any():
         raise HTTPException(status_code=404, detail=f"Machine {req.machine_id} not found.")
@@ -265,8 +294,12 @@ def ingest_telemetry(req: TelemetryIngestRequest):
 
 
 @app.post("/telemetry/process")
-def process_telemetry(batch_size: int = Query(100, ge=1, le=1000)):
+def process_telemetry(
+    batch_size: int = Query(100, ge=1, le=1000),
+    x_telemetry_admin_token: str | None = Header(default=None),
+):
     """Consume a bounded batch and create illustrative rule-based alerts."""
+    _require_telemetry_token("TELEMETRY_ADMIN_TOKEN", x_telemetry_admin_token)
     return process_pending_events(batch_size=batch_size)
 
 
