@@ -14,6 +14,12 @@ services:
     envVars:
       - key: AUTO_RUN_PIPELINE
         value: "true"
+      - key: ENVIRONMENT
+        value: "production"
+      - key: TELEMETRY_INGEST_TOKEN
+        sync: false
+      - key: TELEMETRY_ADMIN_TOKEN
+        sync: false
       - key: N_MACHINES
         value: "60"
       - key: SENSOR_INTERVAL_HOURS
