@@ -84,6 +84,28 @@ class TestAPI:
         r = self.client.get("/failures?limit=5")
         assert r.status_code == 200
 
+    def test_scenario_endpoint_returns_model_sensitivity(self):
+        machine_id = self.client.get("/machines?limit=1").json()[0]["machine_id"]
+        response = self.client.post("/scenarios/evaluate", json={
+            "machine_id": machine_id,
+            "delta_vibration_mm_s": 1.0,
+            "delta_temperature_c": 5.0,
+        })
+        assert response.status_code == 200
+        body = response.json()
+        assert body["machine_id"] == machine_id
+        assert 0 <= body["baseline_failure_probability"] <= 1
+        assert 0 <= body["scenario_failure_probability"] <= 1
+        assert "out_of_training_range_warnings" in body
+        assert "not a causal" in body["interpretation"]
+
+    def test_scenario_endpoint_rejects_out_of_bounds_inputs(self):
+        response = self.client.post("/scenarios/evaluate", json={
+            "machine_id": "M-0001",
+            "delta_vibration_mm_s": 100.0,
+        })
+        assert response.status_code == 422
+
     def test_historical_drift_endpoint(self):
         response = self.client.get("/monitoring/drift")
         assert response.status_code == 200
