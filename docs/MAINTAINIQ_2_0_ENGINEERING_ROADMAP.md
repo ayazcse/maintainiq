@@ -12,6 +12,7 @@ Status: implementation roadmap. This document distinguishes verified current lim
 - [x] Phase 1B code/test verification: CI suite passes, including censoring-boundary tests. [ ] Execute the AFT training pipeline and inspect fresh model-card metrics.
 - [x] Phase 1C implementation: expanding-window classifier evaluation on development data with fold-level PR-AUC/ROC-AUC/Brier score; final-test classifier subgroup diagnostics by plant, machine type and criticality; RUL subgroup event-only MAE/RMSE and censoring-rate diagnostics; unit tests.
 - [x] Phase 1C code/test verification: CI suite passes, including expanding-window and subgroup tests. [ ] Execute classifier/RUL pipelines and inspect fold stability and subgroup sample sizes before interpreting metrics.
+- [x] Phase 8 initial API hardening: liveness/readiness endpoints, artifact checks, positive pagination bounds, bounded non-empty analyst questions, and a Render API bootstrap script. [ ] Verify live Docker build, Render startup, persistent-storage assumptions, and external API smoke tests.
 
 ## Product direction
 
@@ -21,12 +22,12 @@ MaintainIQ is an industrial predictive-maintenance portfolio platform for a fict
 
 - Synthetic multi-plant dataset and reproducible data-generation pipeline.
 - Data-quality validation, SQL analytics, feature engineering, statistics, anomaly detection.
-- Failure classifiers, RUL regression, SHAP explainability, risk scoring, business-impact estimates.
+- Failure classifiers, censor-aware AFT RUL survival modelling, SHAP explainability, risk scoring, business-impact estimates.
 - Rule-based recommendations, knapsack scheduling, local deterministic GenAI fallback and optional LLM integration.
 - FastAPI, Streamlit, SQLite default, PostgreSQL schema/support, Power BI export/DAX/Power Query documentation.
 - Current failure-model reference metrics are modest (ROC-AUC ~0.66; PR-AUC ~0.07) and must remain honestly reported.
 - RUL model is documented as not beating the naive baseline (-2.1%).
-- Isotonic calibration currently reuses the time-held-out model test split; this must be corrected before business-facing probability claims.
+- The 2.0 classifier uses a dedicated calibration partition and untouched final test; calibration and subgroup outputs still require a successful full-pipeline run.
 - Live provider-backed LLM calls have not been verified with a real key.
 - A real .pbix is not included; Docker has not been verified against a live daemon.
 
