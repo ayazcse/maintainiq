@@ -21,6 +21,7 @@ required = [
     PATHS.data_synthetic / "fact_failures.parquet",
     PATHS.data_synthetic / "fact_maintenance.parquet",
     PATHS.data_processed / "anomalies_daily.parquet",
+    PATHS.reports / "drift_report.json",
 ]
 missing = [str(path) for path in required if not path.is_file()]
 if missing:
