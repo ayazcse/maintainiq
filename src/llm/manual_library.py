@@ -23,6 +23,8 @@ from config.settings import PATHS  # noqa: E402
 ALLOWED_EXTENSIONS = {".pdf", ".txt", ".md"}
 MAX_DOCUMENT_BYTES = 10 * 1024 * 1024
 MAX_TOP_K = 10
+MAX_PDF_PAGES = 200
+MAX_INDEX_CHUNKS = 10000
 MIN_RETRIEVAL_SCORE = 0.05
 
 
@@ -58,6 +60,10 @@ def _extract_pages(filename: str, content: bytes) -> list[tuple[int, str]]:
         try:
             from pypdf import PdfReader
             reader = PdfReader(BytesIO(content), strict=False)
+            if reader.is_encrypted:
+                raise ValueError("Encrypted PDFs are not supported.")
+            if len(reader.pages) > MAX_PDF_PAGES:
+                raise ValueError(f"PDF exceeds the {MAX_PDF_PAGES}-page limit.")
             return [(number, page.extract_text() or "") for number, page in enumerate(reader.pages, 1)]
         except Exception as exc:
             raise ValueError(f"Could not read PDF: {exc}") from exc
@@ -129,7 +135,9 @@ def ingest_document(
         "pages": len(pages),
         "chunks": len(chunks),
     })
-    payload.setdefault("chunks", []).extend(chunks)
+    if len(payload.setdefault("chunks", [])) + len(chunks) > MAX_INDEX_CHUNKS:
+        raise ValueError(f"Manual index is limited to {MAX_INDEX_CHUNKS} chunks.")
+    payload["chunks"].extend(chunks)
     _save_index(payload, index_path)
     return {
         "document_id": document_id,
@@ -175,8 +183,17 @@ def search_manuals(
         ngram_range=(1, 2), stop_words="english",
         max_features=50000,
     )
-    matrix = vectorizer.fit_transform(corpus)
-    query_vector = vectorizer.transform([query])
+    try:
+        matrix = vectorizer.fit_transform(corpus)
+        query_vector = vectorizer.transform([query])
+    except ValueError:
+        return {
+            "available": True,
+            "abstained": True,
+            "reason": "The indexed text or query contains no searchable terms.",
+            "results": [],
+            "retrieval_method": "TF-IDF lexical retrieval",
+        }
     scores = cosine_similarity(query_vector, matrix).ravel()
     order = scores.argsort()[::-1][:top_k]
     results = []
