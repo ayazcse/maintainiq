@@ -2,6 +2,15 @@
 
 Status: implementation roadmap. This document distinguishes verified current limitations from proposed work. No production capability is claimed until code, tests, and deployment checks pass.
 
+## Live implementation tracker (updated 2026-12-29)
+
+- [x] Phase 0: create isolated maintainiq-2.0 branch; add Python 3.12 compile/test GitHub Actions workflow; add deterministic unit tests for temporal partition boundaries and train-only imputation.
+- [x] Phase 1A implementation: three chronological partitions; train-only category/imputation/scaling fit; calibration-only candidate selection, isotonic calibration, and threshold selection; untouched-test metrics including Brier score; persist model preprocessing/calibrator metadata; consume persisted calibration in health-score and SHAP inference.
+- [ ] Phase 0 verification: GitHub Actions run and full local pipeline execution still need to be observed. No passing status is claimed yet.
+- [ ] Phase 1A verification: regenerate artifacts, inspect final model card and calibration diagnostics, run full regression suite.
+- [ ] Phase 1B: RUL censoring/target audit and baseline comparison.
+- [ ] Phase 1C: rolling-origin evaluation and subgroup diagnostics.
+
 ## Product direction
 
 MaintainIQ is an industrial predictive-maintenance portfolio platform for a fictional manufacturer. The dataset is synthetic. The goal of 2.0 is to improve model validity, operational realism, observability, and decision traceability—not to add duplicate dashboards.
